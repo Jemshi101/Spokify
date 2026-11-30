@@ -3,7 +3,7 @@
 import { extractPage, reveal, type Sentence } from './extract';
 import { Player } from './player';
 import { SummaryPanel } from './summaryPanel';
-import { browserAi, downloadModel, stateMessage, summarize, summaryState } from '../shared/summarize';
+import { STARTING_MESSAGE, browserAi, downloadModel, stateMessage, summarize, summaryState } from '../shared/summarize';
 import { SelectionButton } from './selectionButton';
 import { HoverPlay } from './hoverPlay';
 import { PIPER_VOICES, SUPERTONIC_VOICES, VOICES, loadSettings, onSettingsChanged, saveSettings } from '../shared/settings';
@@ -281,7 +281,7 @@ export function createReader(opts: ReaderOptions) {
       return { ok: false };
     }
     const lang = document.documentElement.lang || navigator.language;
-    const state = await summaryState(lang);
+    const state = await summaryState(lang, { onStarting: () => summaryPanel.status(STARTING_MESSAGE) });
     if (job.signal.aborted) return { ok: false };
     summaryDebug(state);
     if (state === 'downloadable' || state === 'downloading') {

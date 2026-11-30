@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.2
+
+- **Opera: the first summary after starting Opera no longer says Web AI is off.** Opera starts its AI service on the first request and reports it as unavailable for a few seconds while it starts. Spokify now shows "Starting Opera's Web AI…" and waits up to 15 seconds before deciding Web AI is really off.
+
 ## 0.11.1
 
 - **AI summaries in Opera**: Opera's Web AI provides the same on-device summarizer as Chrome, so summaries work in Opera once you turn on Settings → Web AI API (Macs with Apple silicon and 64-bit Windows). Until then, the summary panel and settings page explain how to turn it on, instead of saying Opera can't be used.

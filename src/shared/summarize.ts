@@ -57,20 +57,45 @@ export function browserAi(): string {
 const OPERA_ENABLE =
   'Turn it on in Opera: Settings → Web AI API → Enable Web AI API (search the settings for "Web AI"). Opera then downloads an AI engine and models that run on your computer. It works on Macs with Apple silicon and 64-bit Windows.';
 
-export async function summaryState(lang = 'en', timeoutMs = 30000): Promise<SummaryState> {
+/** Shown while Opera starts its AI service. */
+export const STARTING_MESSAGE = "Starting Opera's Web AI…";
+
+/**
+ * Opera starts its AI service on the first request after the browser opens and answers 'unavailable'
+ * until it is up (about 4 s on an M1). Asks again every `pollMs` for up to `waitMs` before believing it.
+ */
+export async function waitWhileStarting(
+  check: () => Promise<SummaryState>,
+  opts: { waitMs?: number; pollMs?: number; onStarting?: () => void; sleep?: (ms: number) => Promise<void> } = {},
+): Promise<SummaryState> {
+  const { waitMs = 15000, pollMs = 1000, onStarting, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = opts;
+  let state = await check();
+  if (state !== 'unavailable') return state;
+  onStarting?.();
+  for (let waited = 0; waited < waitMs && state === 'unavailable'; waited += pollMs) {
+    await sleep(pollMs);
+    state = await check();
+  }
+  return state;
+}
+
+export async function summaryState(lang = 'en', opts: { timeoutMs?: number; onStarting?: () => void } = {}): Promise<SummaryState> {
   const s = api();
   if (!s) return 'unsupported';
-  let timer = 0;
-  try {
-    return await Promise.race([
-      s.availability({ type: 'key-points', format: 'markdown', length: 'medium', outputLanguage: outputLanguage(lang) }),
-      new Promise<'no-answer'>((ok) => (timer = setTimeout(() => ok('no-answer'), timeoutMs) as unknown as number)),
-    ]);
-  } catch {
-    return 'unavailable';
-  } finally {
-    clearTimeout(timer);
-  }
+  const once = async (): Promise<SummaryState> => {
+    let timer = 0;
+    try {
+      return await Promise.race([
+        s.availability({ type: 'key-points', format: 'markdown', length: 'medium', outputLanguage: outputLanguage(lang) }),
+        new Promise<'no-answer'>((ok) => (timer = setTimeout(() => ok('no-answer'), opts.timeoutMs ?? 30000) as unknown as number)),
+      ]);
+    } catch {
+      return 'unavailable';
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  return isOpera() ? waitWhileStarting(once, { onStarting: opts.onStarting }) : once();
 }
 
 /** What to tell the user when summaries can't run (null when they can, or after a download). */

@@ -1,5 +1,37 @@
 import { describe, expect, it } from 'vitest';
-import { chunkSentences, outputLanguage, parseSummary } from '../../src/shared/summarize';
+import { chunkSentences, outputLanguage, parseSummary, waitWhileStarting, type SummaryState } from '../../src/shared/summarize';
+
+describe('waitWhileStarting (Opera starts its AI service on first use)', () => {
+  const answers = (...a: SummaryState[]) => {
+    const calls = { n: 0 };
+    return { calls, check: async () => a[Math.min(calls.n++, a.length - 1)] };
+  };
+  const noSleep = async () => {};
+
+  it('returns at once when the AI is ready, without saying it is starting', async () => {
+    const { calls, check } = answers('available');
+    let starting = 0;
+    expect(await waitWhileStarting(check, { sleep: noSleep, onStarting: () => starting++ })).toBe('available');
+    expect(calls.n).toBe(1);
+    expect(starting).toBe(0);
+  });
+  it('waits through "unavailable" while the service starts', async () => {
+    const { calls, check } = answers('unavailable', 'unavailable', 'unavailable', 'unavailable', 'available');
+    let starting = 0;
+    expect(await waitWhileStarting(check, { sleep: noSleep, onStarting: () => starting++ })).toBe('available');
+    expect(calls.n).toBe(5);
+    expect(starting).toBe(1);
+  });
+  it('gives up after the wait when Web AI really is off', async () => {
+    const { calls, check } = answers('unavailable');
+    expect(await waitWhileStarting(check, { sleep: noSleep, waitMs: 15000, pollMs: 1000 })).toBe('unavailable');
+    expect(calls.n).toBe(16);
+  });
+  it('stops waiting on any other answer', async () => {
+    const { check } = answers('unavailable', 'downloadable');
+    expect(await waitWhileStarting(check, { sleep: noSleep })).toBe('downloadable');
+  });
+});
 
 describe('chunkSentences', () => {
   it('groups whole sentences up to the limit', () => {

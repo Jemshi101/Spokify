@@ -1,6 +1,6 @@
 // The full settings page: voice and engine, reading options, AI summaries, shortcuts, storage, about.
 import { loadSettings, saveSettings, type SummaryLength, type SummaryType } from '../shared/settings';
-import { browserAi, downloadModel, stateMessage, summaryState } from '../shared/summarize';
+import { STARTING_MESSAGE, browserAi, downloadModel, stateMessage, summaryState } from '../shared/summarize';
 import { $, bindVoiceControls } from '../popup/voiceControls';
 
 const sw = (msg: object) => chrome.runtime.sendMessage({ target: 'sw', ...msg });
@@ -32,7 +32,7 @@ async function summaries() {
   const btn = $<HTMLButtonElement>('aiDownload');
   const bar = $('aiTrack');
   const render = async () => {
-    const state = await summaryState(navigator.language);
+    const state = await summaryState(navigator.language, { onStarting: () => (status.textContent = STARTING_MESSAGE) });
     status.textContent = state === 'available' ? `Ready. Summaries are made on this computer by ${browserAi()}; pages are never sent anywhere.` : stateMessage(state);
     status.dataset.state = state;
     btn.hidden = state !== 'downloadable' && state !== 'downloading';
