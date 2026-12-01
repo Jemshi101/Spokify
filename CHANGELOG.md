@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.1
+
+- **Supertonic says short titles clearly**: Supertonic is unsteady on very short texts, and titles came out slurred or missing a word ("Generative fallback" as "Fall back.", "Data store agents" as "Take it. Store agents."), most often with voices F2 and F4. Texts under 40 characters are now spoken after a short lead-in sentence, so the title lands mid-speech where the voice is steady, and the lead-in is cut off at the pause before the title. If the voice doesn't pause there, Spokify renders it again, and as a last resort speaks the title on its own as before. Checked with a speech recognizer (Whisper) over all ten voices: titles heard exactly went from about 86% to 95%, and from 81% to 95% with F1, F2 and F4.
+- **Lite mode no longer goes silent after a speed or voice change**: changing the speed or the system voice while a sentence was starting made Spokify start it twice, and the second start cancelled the first mid-way, which can leave the browser's speech stuck (reading looks active but nothing is spoken) until the browser restarts. Only the latest start goes ahead now, and if speech doesn't begin within 3 seconds Spokify tries again. Long sentences are also given to the system voice in pieces of up to 160 characters, as browser speech can stall on long texts.
+
 ## 0.12.0
 
 - **Seek bar**: the player now has two rows, the buttons on top and a full-width progress bar below. Click or drag the bar to continue reading from that point; hovering it shows the sentence number and its first words. With the bar focused, the arrow keys, Page Up/Down, Home and End move it, and reading jumps when you stop pressing (or at once with Enter).

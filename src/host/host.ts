@@ -9,6 +9,10 @@ import { ENGINES, splitSpeed, type EngineId, type Settings } from '../shared/set
 import type { HostCommand, HostStatus, LoadInfo, ReadingStats, SpeechSegment, TabEvent } from '../shared/messages';
 import { floatWav } from './wav';
 import { pickSystemVoice, systemVoices } from './voices';
+import { chunkSentence } from '../shared/text';
+
+/** Browser speech can stall on long utterances, so Lite mode speaks a sentence in pieces this long. */
+const SYSTEM_PIECE_CHARS = 160;
 
 const LOOKAHEAD = 3;
 /** Below this many seconds of audio per second of work, Auto uses Lite voices instead of the GPU. */
@@ -134,6 +138,8 @@ interface Session {
   // system
   utter: SpeechSynthesisUtterance | null;
   wordIdx: number;
+  /** Bumped by every speakSystem call: only the latest one may speak. */
+  speakToken?: number;
 }
 
 let session: Session | null = null;
@@ -342,11 +348,34 @@ async function speakSystem(s: Session, fromWord: number) {
   if (s.idx >= s.segments.length) return finish(s);
   const seg = s.segments[s.idx];
   const starts = wordCharStarts(seg);
-  const offset = fromWord > 0 ? (starts[fromWord] ?? 0) : 0;
-  const u = new SpeechSynthesisUtterance(seg.text.slice(offset));
+  const from = fromWord > 0 ? (starts[fromWord] ?? 0) : 0;
+  // A speed or voice change restarts the sentence, possibly while it is still starting. Without this,
+  // both calls spoke in turn and the second cancelled the first mid-start, which can leave Chrome's
+  // speech stuck ("speaking", but silent) until the browser restarts.
+  const token = (s.speakToken = (s.speakToken ?? 0) + 1);
   const voice = await pickSystemVoice(s.settings.systemVoice);
-  if (session !== s) return;
+  if (session !== s || token !== s.speakToken) return;
   s.voiceName = voice?.name ?? 'browser default';
+  const pieces = chunkSentence(seg.text.slice(from), SYSTEM_PIECE_CHARS).map(([a, b]) => [from + a, from + b] as const);
+  if (!pieces.length) {
+    s.idx++;
+    return speakSystem(s, 0);
+  }
+  speakSystemPiece(s, fromWord, pieces, 0, starts, voice);
+}
+
+function speakSystemPiece(
+  s: Session,
+  fromWord: number,
+  pieces: (readonly [number, number])[],
+  k: number,
+  starts: number[],
+  voice: SpeechSynthesisVoice | null | undefined,
+  attempt = 0,
+) {
+  const seg = s.segments[s.idx];
+  const offset = pieces[k][0];
+  const u = new SpeechSynthesisUtterance(seg.text.slice(offset, pieces[k][1]));
   if (voice) {
     u.voice = voice;
     u.lang = voice.lang;
@@ -356,8 +385,10 @@ async function speakSystem(s: Session, fromWord: number) {
   u.rate = s.settings.speed;
   if (testMute) u.volume = 0;
   const stale = () => session !== s || s.utter !== u;
+  let started = false;
   u.onstart = () => {
-    if (stale()) return;
+    started = true;
+    if (stale() || k > 0) return;
     s.stats.firstAudioMs ??= Math.round(performance.now() - s.t0);
     if (fromWord === 0) emit(s, { type: 'sentence', sid: s.idx, total: s.segments.length, wordTimes: [], duration: 0, rate: 1, live: true });
     else sync(s);
@@ -377,6 +408,7 @@ async function speakSystem(s: Session, fromWord: number) {
   u.onend = () => {
     if (stale()) return;
     s.utter = null;
+    if (k + 1 < pieces.length) return speakSystemPiece(s, fromWord, pieces, k + 1, starts, voice);
     s.idx++;
     speakSystem(s, 0);
   };
@@ -386,8 +418,23 @@ async function speakSystem(s: Session, fromWord: number) {
     teardown(s);
   };
   s.utter = u;
-  speechSynthesis.cancel();
-  speechSynthesis.speak(u);
+  // Chrome can drop a speak() that comes straight after cancel(), and then nothing plays: cancel only
+  // what is still speaking, and if the utterance hasn't started in a few seconds, speak it again.
+  const speak = () => {
+    if (stale()) return;
+    speechSynthesis.resume();
+    speechSynthesis.speak(u);
+  };
+  if (speechSynthesis.speaking || speechSynthesis.pending) {
+    speechSynthesis.cancel();
+    setTimeout(speak, 100);
+  } else speak();
+  setTimeout(() => {
+    if (started || stale() || s.paused || attempt >= 2) return;
+    s.utter = null;
+    speechSynthesis.cancel();
+    setTimeout(() => session === s && !s.utter && !s.paused && speakSystemPiece(s, fromWord, pieces, k, starts, voice, attempt + 1), 150);
+  }, 3000);
 }
 
 function silenceSystem(s: Session) {

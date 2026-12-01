@@ -407,6 +407,19 @@ try {
   check('resumes where reading stopped', resumed?.startAt >= 3 && firstSid >= 3, `startAt ${resumed?.startAt}, first sentence ${firstSid + 1}`);
   await call({ type: 'host', payload: { type: 'stop' } });
 
+  /** The audio host's browser speech state (to see a stuck system voice). */
+  const speech = async () => {
+    const t = browser.targets().find((x) => x.url().includes('/host.html'));
+    if (!t) return 'no host page';
+    const cdp = await t.createCDPSession();
+    const { result } = await cdp.send('Runtime.evaluate', {
+      expression: 'JSON.stringify({ speaking: speechSynthesis.speaking, pending: speechSynthesis.pending, paused: speechSynthesis.paused, voices: speechSynthesis.getVoices().length })',
+      returnByValue: true,
+    });
+    await cdp.detach();
+    return result.value;
+  };
+
   // --- lite mode: system voices with live word events
   await ext.evaluate(() => chrome.storage.local.remove('positions'));
   await setSettings({ engine: 'system', voice: 'af_heart', speed: 1.5 });
@@ -601,7 +614,8 @@ try {
     const tabOrder = ['Overview', 'The overview tab says what agents do.', 'Pricing', 'The pricing tab explains what agents cost to run.'].map((t) => cs.indexOf(t));
     check('closed tabs are read, each after its tab name', tabOrder.every((i, k) => i >= 0 && (k === 0 || i === tabOrder[k - 1] + 1)), JSON.stringify(tabOrder));
     const scrolled = await waitFor(() => page.evaluate(() => document.getElementById('scroller').scrollTop > 500), 20000);
-    check('auto-scroll follows text inside a scrolling panel', !!scrolled, `panel scrollTop ${await page.evaluate(() => Math.round(document.getElementById('scroller').scrollTop))}`);
+    check('auto-scroll follows text inside a scrolling panel', !!scrolled,
+      `panel scrollTop ${await page.evaluate(() => Math.round(document.getElementById('scroller').scrollTop))}; reading ${JSON.stringify(await state())}; host ${JSON.stringify(await call({ type: 'host', payload: { type: 'status' } }).catch((e) => String(e)))}; speech ${await speech().catch((e) => String(e))}`);
     const atPricing = await waitFor(async () => /pricing tab explains/.test((await state()).sentence ?? ''), 60000);
     const shown = await page.evaluate(() => ({ selected: document.getElementById('tab-b').getAttribute('aria-selected'), visible: document.getElementById('panel-b').checkVisibility(), other: document.getElementById('panel-a').hidden }));
     check('reading switches to a closed tab when it gets there', !!atPricing && shown.selected === 'true' && shown.visible && shown.other, JSON.stringify({ atPricing: !!atPricing, ...shown }));

@@ -1,7 +1,30 @@
 import { describe, expect, it } from 'vitest';
-import { maxDuration, preprocess, wordOffsets } from '../../src/engine/supertonic';
+import { leadInCut, maxDuration, preprocess, wordOffsets } from '../../src/engine/supertonic';
 import { LEAD_SEC, leadingSilence, padLead } from '../../src/engine/lead';
 import { SUPERTONIC_VOICES, DEFAULT_SUPERTONIC_VOICE } from '../../src/shared/settings';
+
+describe('leadInCut', () => {
+  const sr = 1000;
+  /** Speech-like noise for `on` seconds, then silence for `off` seconds, repeated. */
+  const clip = (...parts: [on: number, off: number][]) => {
+    const out: number[] = [];
+    for (const [on, off] of parts) {
+      for (let i = 0; i < on * sr; i++) out.push(Math.sin(i * 1.3) * 0.5);
+      for (let i = 0; i < off * sr; i++) out.push(0);
+    }
+    return Float32Array.from(out);
+  };
+  it('cuts at the pause after the lead-in, keeping 50 ms of it', () => {
+    expect(leadInCut(clip([1, 0.2], [0.6, 0]), sr, 1.05)).toBe(1150);
+  });
+  it('takes the pause nearest the lead-in end, not one inside the lead-in', () => {
+    // "This is | the next part." with a short pause after "This is", then the real one at 1.4 s.
+    expect(leadInCut(clip([0.5, 0.1], [0.8, 0.2], [0.6, 0]), sr, 1.35)).toBe(1550);
+  });
+  it('gives up when there is no pause', () => {
+    expect(leadInCut(clip([2, 0]), sr, 1)).toBe(-1);
+  });
+});
 
 describe('maxDuration', () => {
   it('caps the time for a short title', () => {
