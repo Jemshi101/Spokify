@@ -42,6 +42,8 @@ export function createReader(opts: ReaderOptions) {
       send({ type: 'host', payload: { type: a } });
     },
     onSpeed: (speed) => saveSettings({ speed }),
+    onSeek: (sid) => jumpTo(sid),
+    sentenceText: (sid) => sentences[sid]?.text,
     onLocate: () => {
       userScrolledAt = 0; // resume auto-scroll
       const range = current && sentences[current.sid]?.range;

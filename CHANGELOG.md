@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0
+
+- **Seek bar**: the player now has two rows, the buttons on top and a full-width progress bar below. Click or drag the bar to continue reading from that point; hovering it shows the sentence number and its first words. With the bar focused, the arrow keys, Page Up/Down, Home and End move it, and reading jumps when you stop pressing (or at once with Enter).
+- **Long sentences keep their flow**: sentences were cut into pieces of 160 characters at a comma, and each piece was voiced on its own, so a long sentence broke off mid-way ("…in specific flows, pages," then "or parameter filling)."). Sentences up to 300 characters are now voiced whole, and longer ones are cut into even halves at the comma nearest the middle.
+- **Supertonic drops the first word less often**: some renders opened with a long silence or a faint mumble and then squeezed the words into the time left, so a title like "When to use it" came out as "to use it". It depends on the model's random starting point, so a clip that starts late is now rendered again (up to three times) and the one that starts speaking soonest is kept. Checked with a speech recognizer over all ten voices: late starts went from 6% of short titles to none. Some short titles can still come out slurred.
+
 ## 0.11.2
 
 - **Opera: the first summary after starting Opera no longer says Web AI is off.** Opera starts its AI service on the first request and reports it as unavailable for a few seconds while it starts. Spokify now shows "Starting Opera's Web AI…" and waits up to 15 seconds before deciding Web AI is really off.

@@ -75,6 +75,18 @@ describe('chunkSentence', () => {
     for (const [a, b] of chunks) expect(b - a).toBeLessThanOrEqual(120);
     expect(chunks.map(([a, b]) => s.slice(a, b)).join(' ').replace(/\s+/g, ' ')).toBe(s.replace(/\s+/g, ' '));
   });
+  it('keeps a long sentence whole up to the limit', () => {
+    const s =
+      "Use it when you need to repair an area of the conversation that doesn't require deterministic responses " +
+      '(i.e. no-match event handlers in specific flows, pages, or parameter filling).';
+    expect(chunkSentence(s)).toEqual([[0, s.length]]);
+  });
+  it('cuts into even pieces at the comma nearest the middle, not a short tail', () => {
+    const s = `${'word '.repeat(30)}first half ends here, ${'more '.repeat(26)}and a short tail, ok.`;
+    const [[a, b], [c, d]] = chunkSentence(s, 200);
+    expect(s.slice(a, b).trim()).toMatch(/first half ends here,$/);
+    expect(d - c).toBeGreaterThan(100);
+  });
 });
 
 describe('splitSpeed', () => {

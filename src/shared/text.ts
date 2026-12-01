@@ -1,20 +1,33 @@
 // Pure text helpers shared by the content script and tests.
 
-export const MAX_CHUNK_CHARS = 160;
+export const MAX_CHUNK_CHARS = 300;
 
 /**
- * Splits a long sentence into chunks: well under Kokoro's ~510 phoneme limit, and short enough that
- * each GPU job stays short (long jobs on weak GPUs can trigger a driver reset on Windows).
- * Prefers clause punctuation, then spaces. Returns [start, end) offsets into `text`.
+ * Splits a sentence too long for one go: under Kokoro's ~510 phoneme limit and Supertonic's ~300
+ * characters. Each piece is voiced on its own, so the sentence's flow breaks at every cut: sentences
+ * up to the limit stay whole, and longer ones are cut into even pieces (no short tail like "or
+ * parameter filling)."), at the clause punctuation nearest the even point, else at a space.
+ * Returns [start, end) offsets into `text`.
  */
 export function chunkSentence(text: string, max = MAX_CHUNK_CHARS): [number, number][] {
   const out: [number, number][] = [];
   let s = 0;
   while (text.length - s > max) {
+    const rest = text.length - s;
+    const target = rest / Math.ceil(rest / max); // even pieces
     const window = text.slice(s, s + max);
-    let cut = Math.max(window.lastIndexOf(', '), window.lastIndexOf('; '), window.lastIndexOf(': '), window.lastIndexOf(' — '));
-    if (cut < max / 3) cut = window.lastIndexOf(' ');
-    if (cut <= 0) cut = max - 1;
+    /** The match end (a space) nearest the even point, within `slack` of it; -1 if none. */
+    const near = (re: RegExp, slack: number) => {
+      let best = -1;
+      for (const m of window.matchAll(re)) {
+        const at = m.index! + m[0].length - 1;
+        if (Math.abs(at - target) <= slack && (best < 0 || Math.abs(at - target) < Math.abs(best - target))) best = at;
+      }
+      return best;
+    };
+    let cut = near(/[,;:)] | — /g, target * 0.4);
+    if (cut <= 0) cut = near(/ /g, target);
+    if (cut <= 0) cut = Math.min(Math.round(target), max) - 1;
     out.push([s, s + cut + 1]);
     s += cut + 1;
     while (text[s] === ' ') s++;

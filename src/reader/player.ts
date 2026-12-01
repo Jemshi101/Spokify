@@ -17,6 +17,10 @@ export interface PlayerCallbacks {
   /** The voices to offer right now (natural or system, depending on what is speaking). */
   voiceMenu(): Promise<VoiceMenu>;
   onVoice(value: string): void;
+  /** Continue reading from sentence `index` (the seek bar). */
+  onSeek(index: number): void;
+  /** The text of sentence `index`, previewed while hovering or dragging the seek bar. */
+  sentenceText(index: number): string | undefined;
 }
 
 const ICONS = {
@@ -37,6 +41,8 @@ export class Player {
     toggle: HTMLButtonElement;
     speed: HTMLButtonElement;
     bar: HTMLElement;
+    seek: HTMLElement;
+    tip: HTMLElement;
     offer: HTMLButtonElement;
     locate: HTMLButtonElement;
     menu: HTMLElement;
@@ -47,6 +53,13 @@ export class Player {
   private offerTimer = 0;
   private hideTimer = 0;
   private speed = 1;
+  /** Sentence being read and how many there are (0 until reading starts: the bar can't seek yet). */
+  private index = 0;
+  private total = 0;
+  /** The sentence the seek bar points at while dragging or stepping with the keys; null otherwise. */
+  private pending: number | null = null;
+  private dragging = false;
+  private keyTimer = 0;
 
   constructor(private cb: PlayerCallbacks) {}
 
@@ -57,18 +70,32 @@ export class Player {
     root.innerHTML = `
       <style>
         :host { all: initial; }
-        .p { display:flex; align-items:center; gap:2px; padding:6px 8px; border-radius:14px; background:#1d1d22; color:#f4f4f6;
-             font:12px/1.3 system-ui,-apple-system,sans-serif; box-shadow:0 8px 28px rgba(0,0,0,.28); min-width:260px; max-width:min(380px, calc(100vw - 32px)); box-sizing:border-box }
+        .p { display:flex; flex-direction:column; gap:2px; padding:6px 10px 4px; border-radius:14px; background:#1d1d22; color:#f4f4f6;
+             font:12px/1.3 system-ui,-apple-system,sans-serif; box-shadow:0 8px 28px rgba(0,0,0,.28); min-width:280px; max-width:min(380px, calc(100vw - 32px)); box-sizing:border-box }
+        .controls { display:flex; align-items:center; gap:2px } .gap { flex:1 }
         button { all:unset; cursor:pointer; height:32px; min-width:32px; display:grid; place-items:center; border-radius:9px; color:inherit }
         button:hover { background:#34343c } button:focus-visible { outline:2px solid #7aa7ff }
         .toggle { background:#f4f4f6; color:#1d1d22; width:36px; height:36px; border-radius:50% } .toggle:hover { background:#fff }
         .speed { font-weight:600; padding:0 6px; font-variant-numeric:tabular-nums }
-        .info { flex:1; min-width:0; margin-left:6px; display:flex; flex-direction:column; gap:4px }
-        .row { display:flex; align-items:center; gap:8px; min-width:0 }
-        .status { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; opacity:.85 }
+        .row { display:flex; align-items:center; gap:8px; min-width:0; padding:0 2px }
+        .status { flex:0 1 auto; max-width:60%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; opacity:.85; font-variant-numeric:tabular-nums }
         .offer { height:auto; min-width:0; padding:1px 6px; border-radius:6px; background:#34343c; color:#ffd54f; font-weight:600; white-space:nowrap }
         .offer[hidden] { display:none }
-        .track { height:3px; background:#3a3a44; border-radius:2px; overflow:hidden } .bar { height:100%; width:0; background:#ffb300; transition:width .3s }
+        /* The seek bar: a thin track inside a taller hit area. */
+        .seek { position:relative; flex:1 1 60px; min-width:60px; height:20px; display:flex; align-items:center; cursor:pointer; touch-action:none; outline:none }
+        .seek[aria-disabled="true"] { cursor:default }
+        .track { position:relative; width:100%; height:3px; background:#3a3a44; border-radius:2px; transition:height .15s }
+        .seek:hover .track, .seek:focus-visible .track, .seek.drag .track { height:5px }
+        .bar { height:100%; width:0; background:#ffb300; border-radius:2px; transition:width .3s }
+        .seek.drag .bar { transition:none }
+        .knob { position:absolute; top:50%; left:0; width:12px; height:12px; margin:-6px 0 0 -6px; border-radius:50%; background:#ffb300; opacity:0; transition:opacity .15s }
+        .seek:hover .knob, .seek:focus-visible .knob, .seek.drag .knob { opacity:1 }
+        .seek[aria-disabled="true"] .knob { display:none }
+        .seek:focus-visible .track { outline:2px solid #7aa7ff; outline-offset:3px }
+        .tip { position:absolute; bottom:calc(100% + 4px); left:0; max-width:240px; padding:4px 8px; border-radius:7px; background:#2a2a31; color:#f4f4f6;
+               box-shadow:0 4px 14px rgba(0,0,0,.3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; pointer-events:none }
+        .tip b { font-weight:600; color:#ffd54f; margin-right:6px; font-variant-numeric:tabular-nums }
+        .tip[hidden] { display:none }
         .locate { color:#ffb300 } .locate[hidden], .menu[hidden] { display:none }
         .menu { position:absolute; right:0; bottom:calc(100% + 8px); width:min(300px, calc(100vw - 32px)); box-sizing:border-box; padding:10px;
                 border-radius:12px; background:#1d1d22; color:#f4f4f6; box-shadow:0 8px 28px rgba(0,0,0,.28); font:12px/1.3 system-ui,-apple-system,sans-serif }
@@ -79,20 +106,31 @@ export class Player {
       </style>
       <div class="menu" role="dialog" aria-label="Voice" hidden><b></b><select size="8" aria-label="Voice"></select></div>
       <div class="p" role="toolbar" aria-label="Read aloud">
-        <button data-a="prev" title="Previous sentence (Alt+Shift+,)">${svg(ICONS.prev)}</button>
-        <button data-a="toggle" class="toggle" title="Pause / resume (Alt+Shift+P)">${svg(ICONS.pause)}</button>
-        <button data-a="next" title="Next sentence (Alt+Shift+.)">${svg(ICONS.next)}</button>
-        <div class="info"><div class="row"><span class="status"></span><button class="offer" data-a="offer" hidden></button></div><div class="track"><div class="bar"></div></div></div>
-        <button data-a="locate" class="locate" title="Jump to what's being read" aria-label="Jump to what's being read" hidden>${svg(ICONS.locate)}</button>
-        <button data-a="voice" title="Voice" aria-label="Voice" aria-haspopup="dialog">${svg(ICONS.voice)}</button>
-        <button data-a="speed" class="speed" title="Speed"></button>
-        <button data-a="stop" title="Stop">${svg(ICONS.stop)}</button>
+        <div class="controls">
+          <button data-a="prev" title="Previous sentence (Alt+Shift+,)">${svg(ICONS.prev)}</button>
+          <button data-a="toggle" class="toggle" title="Pause / resume (Alt+Shift+P)">${svg(ICONS.pause)}</button>
+          <button data-a="next" title="Next sentence (Alt+Shift+.)">${svg(ICONS.next)}</button>
+          <span class="gap"></span>
+          <button data-a="locate" class="locate" title="Jump to what's being read" aria-label="Jump to what's being read" hidden>${svg(ICONS.locate)}</button>
+          <button data-a="voice" title="Voice" aria-label="Voice" aria-haspopup="dialog">${svg(ICONS.voice)}</button>
+          <button data-a="speed" class="speed" title="Speed"></button>
+          <button data-a="stop" title="Stop">${svg(ICONS.stop)}</button>
+        </div>
+        <div class="row">
+          <span class="status"></span><button class="offer" data-a="offer" hidden></button>
+          <div class="seek" role="slider" tabindex="0" aria-label="Sentence" aria-valuemin="1" aria-disabled="true">
+            <div class="track"><div class="bar"></div><div class="knob"></div></div>
+            <div class="tip" hidden></div>
+          </div>
+        </div>
       </div>`;
     this.el = {
       status: root.querySelector('.status')!,
       toggle: root.querySelector('.toggle')!,
       speed: root.querySelector('.speed')!,
       bar: root.querySelector('.bar')!,
+      seek: root.querySelector('.seek')!,
+      tip: root.querySelector('.tip')!,
       offer: root.querySelector('.offer')!,
       locate: root.querySelector('.locate')!,
       menu: root.querySelector('.menu')!,
@@ -125,9 +163,122 @@ export class Player {
         this.cb.onAction(a as PlayerAction);
       }
     });
+    this.bindSeek();
     document.documentElement.appendChild(host);
     this.host = host;
     this.setSpeed(this.speed);
+  }
+
+  /** The sentence under pointer position `x` on the seek bar. */
+  private indexAt(x: number) {
+    const r = this.el.seek.getBoundingClientRect();
+    const f = Math.min(Math.max((x - r.left) / r.width, 0), 1);
+    return Math.min(Math.floor(f * this.total), this.total - 1);
+  }
+
+  /** Shows sentence `i` (number and first words) above the bar. */
+  private showTip(i: number) {
+    const { tip, seek } = this.el;
+    tip.innerHTML = '';
+    tip.appendChild(document.createElement('b')).textContent = `${i + 1} / ${this.total}`;
+    tip.append(this.cb.sentenceText(i)?.replace(/\s+/g, ' ').trim() ?? '');
+    tip.hidden = false;
+    // Centre it on the sentence's place along the bar, kept inside the player.
+    const w = seek.clientWidth;
+    const p = this.el.seek.parentElement!.parentElement!.getBoundingClientRect();
+    const s = seek.getBoundingClientRect();
+    const x = ((i + 0.5) / this.total) * w;
+    const left = Math.min(Math.max(x - tip.offsetWidth / 2, p.left - s.left), p.right - s.left - tip.offsetWidth);
+    tip.style.left = `${left}px`;
+  }
+
+  /** Moves the bar to sentence `i` (or back to the one being read when null). */
+  private paint(i: number | null) {
+    const at = i ?? this.index;
+    const f = this.total ? (at + 1) / this.total : 0;
+    this.el.bar.style.width = `${f * 100}%`;
+    (this.el.seek.querySelector('.knob') as HTMLElement).style.left = `${f * 100}%`;
+    if (this.total) {
+      this.el.seek.setAttribute('aria-valuenow', String(at + 1));
+      this.el.seek.setAttribute('aria-valuetext', `Sentence ${at + 1} of ${this.total}`);
+    }
+  }
+
+  private commit(i: number) {
+    this.pending = null;
+    this.paint(i);
+    this.index = i;
+    this.cb.onSeek(i);
+  }
+
+  private bindSeek() {
+    const { seek, tip } = this.el;
+    seek.addEventListener('pointermove', (e) => {
+      if (!this.total) return;
+      const i = this.indexAt(e.clientX);
+      if (this.dragging) {
+        this.pending = i;
+        this.paint(i);
+      }
+      this.showTip(i);
+    });
+    seek.addEventListener('pointerleave', () => !this.dragging && (tip.hidden = true));
+    seek.addEventListener('pointerdown', (e) => {
+      if (!this.total || e.button !== 0) return;
+      e.preventDefault();
+      seek.focus();
+      seek.setPointerCapture(e.pointerId);
+      this.dragging = true;
+      seek.classList.add('drag');
+      this.pending = this.indexAt(e.clientX);
+      this.paint(this.pending);
+      this.showTip(this.pending);
+    });
+    const end = (e: PointerEvent, cancel: boolean) => {
+      if (!this.dragging) return;
+      this.dragging = false;
+      seek.classList.remove('drag');
+      if (seek.hasPointerCapture(e.pointerId)) seek.releasePointerCapture(e.pointerId);
+      tip.hidden = true;
+      if (cancel || this.pending == null) {
+        this.pending = null;
+        this.paint(null);
+      } else this.commit(this.pending);
+    };
+    seek.addEventListener('pointerup', (e) => end(e, false));
+    seek.addEventListener('pointercancel', (e) => end(e, true));
+    // Keys move the bar; reading jumps once you stop pressing (or at once with Enter).
+    seek.addEventListener('keydown', (e) => {
+      if (!this.total) return;
+      const from = this.pending ?? this.index;
+      const page = Math.max(1, Math.round(this.total / 10));
+      const step: Record<string, number> = {
+        ArrowLeft: from - 1, ArrowDown: from - 1, ArrowRight: from + 1, ArrowUp: from + 1,
+        PageDown: from - page, PageUp: from + page, Home: 0, End: this.total - 1,
+      };
+      if (e.key === 'Enter' && this.pending != null) {
+        clearTimeout(this.keyTimer);
+        this.commit(this.pending);
+      } else if (e.key === 'Escape' && this.pending != null) {
+        clearTimeout(this.keyTimer);
+        this.pending = null;
+        this.paint(null);
+        tip.hidden = true;
+      } else if (e.key in step) {
+        const i = Math.min(Math.max(step[e.key], 0), this.total - 1);
+        this.pending = i;
+        this.paint(i);
+        this.showTip(i);
+        clearTimeout(this.keyTimer);
+        this.keyTimer = window.setTimeout(() => {
+          tip.hidden = true;
+          if (this.pending != null) this.commit(this.pending);
+        }, 700);
+      } else return;
+      e.preventDefault();
+      e.stopPropagation();
+    });
+    seek.addEventListener('blur', () => !this.dragging && this.pending == null && (tip.hidden = true));
   }
 
   show() {
@@ -148,7 +299,12 @@ export class Player {
 
   progress(index: number, total: number) {
     this.show();
-    this.el.bar.style.width = `${total ? ((index + 1) / total) * 100 : 0}%`;
+    this.index = index;
+    this.total = total;
+    this.el.seek.setAttribute('aria-disabled', String(!total));
+    this.el.seek.setAttribute('aria-valuemax', String(total));
+    // While the bar is being dragged or stepped, it shows where it points, not where reading is.
+    if (this.pending == null) this.paint(null);
   }
 
   /** Shows a temporary action next to the status, e.g. "Restart" after resuming mid-article. */

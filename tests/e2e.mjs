@@ -302,6 +302,21 @@ try {
     }
     const voice = await waitFor(async () => { const v = (await ext.evaluate(async () => (await chrome.storage.sync.get('settings')).settings?.voice)); return v !== 'af_heart' && v; }, 5000);
     check('player changes the voice', !!voice, `menu ${select ? 'opened' : 'missing'}, voice now ${voice}`);
+
+    // Clicking three quarters along the seek bar continues reading from the sentence there.
+    const seekNode = await inPlayer('.seek[aria-disabled="false"]');
+    const seekBox = seekNode && (await cdp.send('DOM.getBoxModel', { nodeId: seekNode }).catch(() => null));
+    const seekJump = ext.evaluate(() => new Promise((ok) => chrome.runtime.onMessage.addListener(function l(m) {
+      if (m.target === 'host' && m.type === 'read') { chrome.runtime.onMessage.removeListener(l); ok({ startAt: m.startAt, total: m.segments.length }); }
+    })));
+    if (seekBox) {
+      const q = seekBox.model.content;
+      await page.mouse.click(q[0] + (q[2] - q[0]) * 0.75, (q[1] + q[5]) / 2);
+    }
+    const seeked = seekBox ? await Promise.race([seekJump, sleep(10000).then(() => null)]) : null;
+    const seekAt = seeked && (await waitFor(async () => { const x = await state(); return x.sid === seeked.startAt && x; }, 10000));
+    check('clicking the seek bar continues reading from that point',
+      !!seeked && Math.abs(seeked.startAt - Math.floor(seeked.total * 0.75)) <= 1 && !!seekAt, JSON.stringify({ bar: !!seekBox, seeked }));
     await call({ type: 'host', payload: { type: 'stop' } });
     await setSettings({ engine, voice: 'af_heart', speed: 2.5 });
   }

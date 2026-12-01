@@ -2,6 +2,16 @@
 // Pipeline ported from the MIT-licensed browser example in supertone-inc/supertonic (web/helper.js);
 // model weights are OpenRAIL-M. Files come from the supertone-oss-archive Hugging Face mirror.
 import * as ort from 'onnxruntime-web';
+import { leadingSilence } from './lead';
+
+/**
+ * Some renders open with a long silence or a faint mumble and then squeeze the words into the time
+ * left, losing the first word ("When to use it" → "to use it"). It depends on the starting noise, so
+ * such a clip is rendered again with fresh noise (up to RENDERS times in all) and the clip that starts
+ * speaking soonest is kept. Good clips start within 0.1 s.
+ */
+const LATE_START_SEC = 0.25;
+const RENDERS = 3;
 
 export const SUPERTONIC_REPOS = {
   3: { repo: 'supertone-oss-archive/supertonic-3', rev: 'aafc6e32416a594460b32413efc49d7fe4ce6d46' },
@@ -163,24 +173,33 @@ export class SupertonicVoice {
     const latentDim = this.cfg.ttl.latent_dim * this.cfg.ttl.chunk_compress_factor;
     const wavLen = Math.floor(seconds * sample_rate);
     const latentLen = Math.floor((wavLen + chunk - 1) / chunk);
-    let xt = gaussian(latentDim * latentLen);
     const latentMask = new ort.Tensor('float32', new Float32Array(latentLen).fill(1), [1, 1, latentLen]);
     const total = new ort.Tensor('float32', Float32Array.of(steps), [1]);
-    for (let step = 0; step < steps; step++) {
-      const out = await this.est.run({
-        noisy_latent: new ort.Tensor('float32', xt, [1, latentDim, latentLen]),
-        text_emb: textEmb,
-        style_ttl: style.ttl,
-        latent_mask: latentMask,
-        text_mask: textMask,
-        current_step: new ort.Tensor('float32', Float32Array.of(step), [1]),
-        total_step: total,
-      });
-      xt = Float32Array.from(out.denoised_latent.data as Float32Array);
+    const render = async () => {
+      let xt = gaussian(latentDim * latentLen);
+      for (let step = 0; step < steps; step++) {
+        const out = await this.est.run({
+          noisy_latent: new ort.Tensor('float32', xt, [1, latentDim, latentLen]),
+          text_emb: textEmb,
+          style_ttl: style.ttl,
+          latent_mask: latentMask,
+          text_mask: textMask,
+          current_step: new ort.Tensor('float32', Float32Array.of(step), [1]),
+          total_step: total,
+        });
+        xt = Float32Array.from(out.denoised_latent.data as Float32Array);
+      }
+      const wav = (await this.voc.run({ latent: new ort.Tensor('float32', xt, [1, latentDim, latentLen]) })).wav_tts.data as Float32Array;
+      // The vocoder pads to whole latent chunks; trim to the predicted length.
+      return Float32Array.from(wav.subarray(0, Math.min(wav.length, wavLen)));
+    };
+    let best: { samples: Float32Array; lead: number } | null = null;
+    for (let i = 0; i < RENDERS && !(best && best.lead <= LATE_START_SEC); i++) {
+      const samples = await render();
+      const lead = leadingSilence(samples, sample_rate);
+      if (!best || lead < best.lead) best = { samples, lead };
     }
-    const wav = (await this.voc.run({ latent: new ort.Tensor('float32', xt, [1, latentDim, latentLen]) })).wav_tts.data as Float32Array;
-    // The vocoder pads to whole latent chunks; trim to the predicted length.
-    return { samples: Float32Array.from(wav.subarray(0, Math.min(wav.length, wavLen))), sampleRate: sample_rate };
+    return { samples: best!.samples, sampleRate: sample_rate };
   }
 
   async dispose() {
