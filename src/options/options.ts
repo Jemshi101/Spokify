@@ -1,6 +1,7 @@
 // The full settings page: voice and engine, reading options, AI summaries, shortcuts, storage, about.
 import { loadSettings, saveSettings, type SummaryLength, type SummaryType } from '../shared/settings';
 import { STARTING_MESSAGE, browserAi, downloadModel, stateMessage, summaryState } from '../shared/summarize';
+import { MAX_PRONUNCIATIONS, cleanPronunciations, type Pronunciation } from '../shared/pronounce';
 import { $, bindVoiceControls } from '../popup/voiceControls';
 
 const sw = (msg: object) => chrome.runtime.sendMessage({ target: 'sw', ...msg });
@@ -86,9 +87,85 @@ function about() {
   $('welcome').onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL('welcome.html') });
 }
 
+async function pronunciation() {
+  const word = $<HTMLInputElement>('fixWord');
+  const say = $<HTMLInputElement>('fixSay');
+  const msg = (text: string) => ($('fixMsg').textContent = text);
+  const play = (text: string) =>
+    sw({ type: 'host', payload: { type: 'speakSample', text, asIs: true } }).then((r) => r?.error && msg(`Couldn't play it: ${r.error}`));
+
+  const save = async (list: Pronunciation[]) => {
+    try {
+      await saveSettings({ pronunciations: cleanPronunciations(list) });
+      return true;
+    } catch (e) {
+      // storage.sync keeps each item under 8 KB.
+      msg(`Couldn't save: ${(e as Error).message}. Remove a few fixes, then try again.`);
+      return false;
+    }
+  };
+
+  const render = async () => {
+    const { pronunciations } = await loadSettings();
+    const body = $('fixList');
+    body.replaceChildren();
+    for (const p of pronunciations) {
+      const row = body.appendChild(document.createElement('tr'));
+      row.appendChild(document.createElement('td')).textContent = p.word;
+      const sayCell = row.appendChild(document.createElement('td'));
+      sayCell.className = 'say';
+      sayCell.textContent = `→ ${p.say}`;
+      const act = row.appendChild(document.createElement('td'));
+      act.className = 'act';
+      const btn = (label: string, title: string, fn: () => void) => {
+        const b = act.appendChild(document.createElement('button'));
+        b.type = 'button';
+        b.textContent = label;
+        b.title = title;
+        b.onclick = fn;
+      };
+      btn('▶', `Hear “${p.say}”`, () => play(p.say));
+      btn('Edit', 'Change this fix', async () => {
+        word.value = p.word;
+        say.value = p.say;
+        say.focus();
+      });
+      btn('Remove', 'Remove this fix', async () => {
+        if (await save((await loadSettings()).pronunciations.filter((q) => q.word !== p.word))) render();
+      });
+    }
+  };
+
+  $('fixPlay').onclick = () => (say.value.trim() ? play(say.value) : say.focus());
+  $<HTMLFormElement>('fixForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const w = word.value.trim().replace(/\s+/g, ' ');
+    const s = say.value.trim();
+    if (!w || !s) return;
+    const list = (await loadSettings()).pronunciations.filter((q) => q.word !== w);
+    if (list.length >= MAX_PRONUNCIATIONS) return msg(`You can keep up to ${MAX_PRONUNCIATIONS} fixes. Remove one first.`);
+    if (await save([...list, { word: w, say: s }])) {
+      msg(`Saved: “${w}” is now said “${s}”.`);
+      word.value = say.value = '';
+      word.focus();
+      render();
+    }
+  };
+
+  // Opened from the right-click menu ("Fix how Spokify says…"): start with the selected word.
+  const fix = new URLSearchParams(location.search).get('fix');
+  if (fix) {
+    const existing = (await loadSettings()).pronunciations.find((q) => q.word === fix);
+    word.value = fix;
+    say.value = existing?.say ?? '';
+    setTimeout(() => say.focus(), 300);
+  }
+  await render();
+}
+
 async function init() {
   about();
-  await Promise.all([voices(), summaries(), shortcuts(), storage()]);
+  await Promise.all([voices(), pronunciation(), summaries(), shortcuts(), storage()]);
   const target = location.hash && document.getElementById(location.hash.slice(1));
   if (target) {
     target.scrollIntoView({ block: 'start' });

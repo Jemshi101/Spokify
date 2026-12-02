@@ -38,6 +38,8 @@ The store zip is `dist/` without the manifest `key` (the Chrome Web Store reject
 - Floating player: previous / play-pause / next, jump to highlight (when it is off-screen), voice, speed (click to cycle), stop; media keys work too
 - PDFs: press Read on a PDF tab, or right-click a PDF link → **Read PDF aloud** (opens the built-in viewer)
 - Google Docs: press Read on a Docs tab; the document opens in Spokify's Docs reader in a new tab (Docs draws on a canvas, so it is read from its export with your Google sign-in)
+- **Save as audio**: popup **💾 Save as audio** or right-click **Save this page as audio** / **Save selection as audio**. A tab shows progress, then downloads an `.m4a` (AAC, 64 kbps mono, via Mediabunny and the browser's WebCodecs encoder; `.webm` Opus where AAC is missing) and plays it
+- **Pronunciation fixes**: settings page → **Pronunciation**, or select a word → right-click **Fix how Spokify says…**. Whole words or phrases are replaced in what the voice is given (lowercase fixes ignore case); highlighting stays on the written words
 - Reading a page again resumes where you stopped (the player offers **Restart**)
 - **AI summary**: popup **✨ Summarize**, right-click **Summarize this page** / **Summarize selection**, or a shortcut you set. The summary shows in a panel on the page with **Read aloud** and **Copy**. It uses the browser's own on-device model through the standard Summarizer API, so text never leaves the computer; long pages are summarized part by part, then together.
   - **Chrome / Edge 138+**: Gemini Nano in Chrome, Phi in Edge. The browser downloads the model the first time (the panel and settings page have a Download button).

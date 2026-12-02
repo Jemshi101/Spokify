@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.0
+
+- **Save as audio**: save a page (or the selected text) as an audio file to listen to later, from the popup's **💾 Save as audio** button or the right-click menu. A tab shows the progress, then downloads the file and lets you play it. The file is an `.m4a` that plays on phones, Windows and Mac (about 0.5 MB per minute); browsers without an AAC encoder (e.g. Chromium on Linux) get a `.webm`. It's voiced on your computer with your natural voice, at your reading speed up to 1.5×. The browser's Lite voices can't be recorded, so Lite mode saves with a natural voice. PDFs and Google Docs open in Spokify's reader first, then save.
+- **Fix how a word is said**: if a voice says a word wrong, tell it how to say it in Settings → **Pronunciation** ("GCP" as "G C P", "Usage" as "use age"), or select the word on a page, right-click, and choose **Fix how Spokify says…**. Fixes can be phrases, apply to every voice, saved audio and samples, and keep the word highlight on the words as written. A fix in lowercase works however the word is capitalized; one with capitals (like "US") only when written exactly that way.
+- **Lite mode: slow-starting system voices no longer go silent**: 0.12.1 spoke a sentence again if the system voice hadn't started within 3 seconds, but a voice the system has to load first can take that long, and cancelling it just as it started left the browser's speech stuck. Spokify now waits 10 seconds, and tries again only once.
+
 ## 0.12.1
 
 - **Supertonic says short titles clearly**: Supertonic is unsteady on very short texts, and titles came out slurred or missing a word ("Generative fallback" as "Fall back.", "Data store agents" as "Take it. Store agents."), most often with voices F2 and F4. Texts under 40 characters are now spoken after a short lead-in sentence, so the title lands mid-speech where the voice is steady, and the lead-in is cut off at the pause before the title. If the voice doesn't pause there, Spokify renders it again, and as a last resort speaks the title on its own as before. Checked with a speech recognizer (Whisper) over all ten voices: titles heard exactly went from about 86% to 95%, and from 81% to 95% with F1, F2 and F4.

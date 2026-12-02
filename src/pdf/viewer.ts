@@ -11,6 +11,7 @@ const params = new URLSearchParams(location.search);
 const fileUrl = params.get('file') ?? '';
 const autoplay = params.get('autoplay') === '1';
 const autoSummarize = params.get('summarize') === '1';
+const autoSave = params.get('save') === '1';
 
 const $ = (id: string) => document.getElementById(id)!;
 const pagesEl = $('pages');
@@ -229,9 +230,10 @@ async function main() {
   });
   $('read').onclick = () => reader.start('page');
   const ok = await render();
-  if (ok && (autoplay || autoSummarize)) {
+  if (ok && (autoplay || autoSummarize || autoSave)) {
     history.replaceState(null, '', location.pathname + `?file=${encodeURIComponent(fileUrl)}`);
-    if (autoSummarize) reader.summarize();
+    if (autoSave) chrome.runtime.sendMessage({ target: 'sw', type: 'saveAudio', tabId: tab?.id, mode: 'page' });
+    else if (autoSummarize) reader.summarize();
     else reader.start('page');
   }
 }

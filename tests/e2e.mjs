@@ -524,6 +524,38 @@ try {
     await setSettings({ engine, voice: 'af_heart', speed: 2.5 });
   }
 
+  // --- save as audio (Piper: quick on the CPU), with a pronunciation fix applied
+  {
+    const cdp = await browser.target().createCDPSession();
+    await cdp.send('Browser.setDownloadBehavior', { behavior: 'deny' }); // don't drop files in ~/Downloads
+    await setSettings({ engine: 'piper', voice: 'af_heart', piperVoice: 'en_US-lessac-medium', speed: 1, pronunciations: [{ word: 'reading', say: 'reeding' }] });
+    await page.goto(`${base}/article`);
+    await page.bringToFront();
+    const r = await call({ type: 'saveAudio', mode: 'page', tabId });
+    const target = await browser.waitForTarget((t) => t.url().includes('/save.html'), { timeout: 10000 }).catch(() => null);
+    const save = target && (await target.page());
+    let saved = null;
+    if (save) {
+      await save
+        .waitForFunction(() => { const s = document.getElementById('status'); return s.textContent.startsWith('Saved') || s.dataset.state === 'error'; }, { timeout: 180000 })
+        .catch(() => {});
+      saved = await save.evaluate(async () => {
+        const status = document.getElementById('status').textContent;
+        const a = document.getElementById('player');
+        if (!a.getAttribute('src')) return { status };
+        if (a.readyState < 1) await new Promise((res) => a.addEventListener('loadedmetadata', res, { once: true }));
+        const head = [...new Uint8Array(await (await fetch(a.src)).arrayBuffer()).slice(0, 8)];
+        const kind = String.fromCharCode(...head.slice(4, 8)) === 'ftyp' ? 'mp4' : head[0] === 0x1a && head[1] === 0x45 ? 'webm' : head.join(',');
+        return { status, duration: Math.round(a.duration), kind, notes: document.getElementById('notes').textContent };
+      });
+      await save.close();
+    }
+    check('saves the page as an audio file', r?.count === 10 && saved?.duration > 10 && ['mp4', 'webm'].includes(saved.kind) && /pronunciation fixes/.test(saved.notes),
+      JSON.stringify({ count: r?.count, ...saved }));
+    await cdp.detach();
+    await setSettings({ engine, voice: 'af_heart', speed: 2.5 });
+  }
+
   // --- PDF viewer (PDF printed by Chrome from the test article)
   const pdfUrl = `${base}/doc.pdf`;
   const pdfPage = await browser.newPage();
@@ -743,6 +775,19 @@ try {
     const saved = await waitFor(async () => (await ext.evaluate(() => chrome.storage.sync.get('settings'))).settings?.summaryLength === 'short', 5000);
     check('settings page shows the AI status and shortcuts, and saves changes', !!ai && shortcuts >= 5 && !!saved, `${shortcuts} shortcuts, AI: "${ai?.slice(0, 50)}…"`);
     await opt.close();
+
+    // Opened from the right-click menu with the selected word: type how to say it, Add.
+    const fixPage = await browser.newPage();
+    await fixPage.goto(`chrome-extension://${extId}/options.html?fix=GCP#pronunciation`);
+    await fixPage.waitForFunction(() => document.getElementById('fixWord').value === 'GCP', { timeout: 5000 }).catch(() => {});
+    await fixPage.type('#fixSay', 'G C P');
+    await fixPage.click('#fixForm button[type=submit]');
+    const fixes = await waitFor(async () => (await ext.evaluate(() => chrome.storage.sync.get('settings'))).settings?.pronunciations?.length && (await ext.evaluate(() => chrome.storage.sync.get('settings'))).settings.pronunciations, 5000);
+    const rows = await fixPage.$$eval('#fixList tr', (r) => r.map((x) => x.textContent));
+    check('settings page adds a pronunciation fix from the right-click menu', fixes?.length === 1 && fixes[0].word === 'GCP' && fixes[0].say === 'G C P' && rows.length === 1,
+      JSON.stringify({ fixes, rows }));
+    await fixPage.close();
+    await setSettings({ engine, voice: 'af_heart', speed: 2.5 });
   }
 
   // --- welcome page

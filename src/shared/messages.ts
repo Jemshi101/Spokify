@@ -37,7 +37,10 @@ export type HostCommand =
   /** More sentences for the session reading this tab (text the page loaded while it was being read). */
   | { type: 'append'; tabId: number; segments: SpeechSegment[] }
   | { type: 'benchmark'; engine: EngineId }
-  | { type: 'speakSample'; text: string; settings: Settings };
+  | { type: 'speakSample'; text: string; settings: Settings }
+  /** Save these sentences as an audio file; progress and the result arrive as 'export' UiEvents. */
+  | { type: 'export'; job: string; segments: SpeechSegment[]; settings: Settings; title: string }
+  | { type: 'exportCancel'; job?: string };
 
 export type PlayerAction = 'toggle' | 'next' | 'prev' | 'stop';
 
@@ -83,4 +86,12 @@ export interface LoadInfo {
 /** Host/UI broadcast (popup, diagnostics page). */
 export type UiEvent =
   | { target: 'ui'; type: 'progress'; file: string; loaded: number; total: number }
-  | { target: 'ui'; type: 'status'; status: HostStatus };
+  | { target: 'ui'; type: 'status'; status: HostStatus }
+  | ({ target: 'ui'; type: 'export'; job: string } & ExportUpdate);
+
+/** How saving a page as audio is going. `url` (state 'done') is a blob: URL that lives a few minutes. */
+export type ExportUpdate =
+  | { state: 'progress'; done: number; total: number; seconds: number; engine?: EngineId }
+  | { state: 'done'; url: string; ext: string; bytes: number; seconds: number; engine?: EngineId }
+  | { state: 'cancelled' }
+  | { state: 'error'; message: string };

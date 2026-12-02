@@ -50,6 +50,13 @@ async function init() {
     if (r?.error) $('msg').textContent = `Can't summarize this page: ${r.error}`;
     else window.close();
   };
+  $('saveAudio').onclick = async () => {
+    $('msg').textContent = 'Collecting the text…';
+    const r = await sw({ type: 'saveAudio', mode: 'auto' });
+    if (r?.error) $('msg').textContent = `Can't save this page: ${r.error}`;
+    else if (r?.count === 0) $('msg').textContent = 'Nothing to save here';
+    else window.close(); // the save page (or our PDF / Google Docs reader) opens in a new tab
+  };
   for (const a of ['prev', 'toggle', 'next', 'stop']) $(a).onclick = () => host(a);
   $('settings').onclick = () => chrome.runtime.openOptionsPage();
   $('diag').onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL('diag.html') });

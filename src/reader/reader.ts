@@ -21,7 +21,7 @@ export interface ReaderOptions {
 }
 
 /** 'auto' (the keyboard shortcut): the selection if there is one, else the page. */
-type ExtractCmd = { type: 'extract' | 'summarize'; mode: 'page' | 'selection' | 'auto' };
+type ExtractCmd = { type: 'extract' | 'summarize' | 'collect'; mode: 'page' | 'selection' | 'auto' };
 
 const hasSelection = () => (getSelection()?.toString().trim().length ?? 0) >= 3;
 
@@ -470,6 +470,12 @@ export function createReader(opts: ReaderOptions) {
         selectionButton.hide();
         summarizeNow(mode).then(respond);
         return true;
+      }
+      case 'collect': {
+        // Saving as audio: the sentences, without reading them.
+        const mode = msg.mode === 'auto' ? (hasSelection() ? 'selection' : 'page') : msg.mode;
+        respond({ segments: opts.extract(mode).map(toSegment), title: document.title, mode });
+        return;
       }
       case 'sentence':
         player.setPaused(false);

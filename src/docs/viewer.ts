@@ -9,6 +9,7 @@ const params = new URLSearchParams(location.search);
 const ref = parseDocUrl(params.get('doc') ?? '');
 const autoplay = params.get('autoplay') === '1';
 const autoSummarize = params.get('summarize') === '1';
+const autoSave = params.get('save') === '1';
 // Tests serve a fixture instead of Google's export; only loopback URLs are accepted.
 const fixture = params.get('export');
 const source = fixture && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(fixture) ? fixture : ref ? exportUrl(ref) : null;
@@ -142,12 +143,14 @@ async function main() {
   });
   $('read').onclick = () => reader.start('page');
   const ok = await render();
-  if (ok && (autoplay || autoSummarize)) {
+  if (ok && (autoplay || autoSummarize || autoSave)) {
     const p = new URLSearchParams(location.search);
     p.delete('autoplay');
     p.delete('summarize');
+    p.delete('save');
     history.replaceState(null, '', `${location.pathname}?${p}`);
-    if (autoSummarize) reader.summarize();
+    if (autoSave) chrome.runtime.sendMessage({ target: 'sw', type: 'saveAudio', tabId: tab?.id, mode: 'page' });
+    else if (autoSummarize) reader.summarize();
     else reader.start('page');
   }
 }

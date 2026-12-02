@@ -53,6 +53,13 @@
   dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
   dt { color: var(--muted); }
   dd { margin: 0; }
+  .fixes { display: flex; flex-wrap: wrap; gap: 8px; max-width: 560px; }
+  .fixes input { flex: 1 1 160px; min-width: 0; padding: 7px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--btn); color: var(--fg); font: inherit; }
+  table.fixList { margin-top: 8px; max-width: 560px; }
+  table.fixList td { text-align: left; color: var(--fg); vertical-align: middle; }
+  table.fixList td.say { color: var(--muted); }
+  table.fixList td.act { text-align: right; white-space: nowrap; }
+  table.fixList button { padding: 3px 10px; margin-left: 4px; }
   @media (max-width: 480px) { .two { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -63,7 +70,7 @@
     <div><h1>Spokify settings</h1><p>Changes save as you make them.</p></div>
   </header>
   <nav aria-label="Sections">
-    <a href="#speech">Voice</a><a href="#reading">Reading</a><a href="#summaries">AI summaries</a><a href="#shortcuts">Shortcuts</a><a href="#storage">Storage</a><a href="#about">About</a>
+    <a href="#speech">Voice</a><a href="#pronunciation">Pronunciation</a><a href="#reading">Reading</a><a href="#summaries">AI summaries</a><a href="#shortcuts">Shortcuts</a><a href="#storage">Storage</a><a href="#about">About</a>
   </nav>
 
   <section id="speech">
@@ -80,6 +87,19 @@
     <label for="speed">Speed <span id="speedVal"></span></label>
     <input id="speed" type="range" min="0.5" max="3" step="0.25">
     <div class="row"><button id="sample">▶ Play a sample</button><span id="sampleMsg" class="note"></span></div>
+  </section>
+
+  <section id="pronunciation">
+    <h2>Pronunciation</h2>
+    <p class="lead">If a voice says a word wrong, tell it how to say it: write it the way it sounds, e.g. “GCP” as “G C P”, or “Usage” as “use age”. A word in lowercase is fixed however it's capitalized; a word with capitals (like “US”) only when written exactly that way. Works with every voice, and in saved audio. Tip: select a word on a page, right-click, and choose “Fix how Spokify says…”.</p>
+    <form id="fixForm" class="fixes">
+      <input id="fixWord" placeholder="Word or phrase as written" aria-label="Word or phrase as written" maxlength="60" required>
+      <input id="fixSay" placeholder="Say it as" aria-label="Say it as" maxlength="80" required>
+      <button type="button" id="fixPlay" title="Hear how it will sound">▶</button>
+      <button type="submit" class="primary">Add</button>
+    </form>
+    <div id="fixMsg" class="note" role="status"></div>
+    <table class="fixList"><tbody id="fixList"></tbody></table>
   </section>
 
   <section id="reading">

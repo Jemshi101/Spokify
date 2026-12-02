@@ -6,13 +6,17 @@
 //  - system: the browser's speechSynthesis (lite mode for machines without WebGPU);
 //            word highlighting comes from its boundary events.
 import { ENGINES, splitSpeed, type EngineId, type Settings } from '../shared/settings';
-import type { HostCommand, HostStatus, LoadInfo, ReadingStats, SpeechSegment, TabEvent } from '../shared/messages';
+import type { ExportUpdate, HostCommand, HostStatus, LoadInfo, ReadingStats, SpeechSegment, TabEvent } from '../shared/messages';
 import { floatWav } from './wav';
 import { pickSystemVoice, systemVoices } from './voices';
 import { chunkSentence } from '../shared/text';
+import { respell, respellText } from '../shared/pronounce';
+import { createAudioFile } from './encode';
 
 /** Browser speech can stall on long utterances, so Lite mode speaks a sentence in pieces this long. */
 const SYSTEM_PIECE_CHARS = 160;
+/** A system voice that hasn't started after this long is spoken again (once). */
+const SYSTEM_START_TIMEOUT_MS = 10_000;
 
 const LOOKAHEAD = 3;
 /** Below this many seconds of audio per second of work, Auto uses Lite voices instead of the GPU. */
@@ -229,7 +233,7 @@ async function pump(s: Session) {
       if (i < s.idx || s.clips.has(i)) continue;
       const epoch = s.epoch;
       const { modelSpeed } = splitSpeed(s.settings.speed);
-      const seg = s.segments[i];
+      const seg = respell(s.segments[i], s.settings.pronunciations);
       const target = await neuralTarget(s.settings);
       const r = await rpc('generate', { text: seg.text, words: seg.words, voice: target.voice, speed: modelSpeed, engine: target.engine });
       if (session !== s) return;
@@ -346,7 +350,7 @@ function wordCharStarts(seg: SpeechSegment): number[] {
 async function speakSystem(s: Session, fromWord: number) {
   if (session !== s) return;
   if (s.idx >= s.segments.length) return finish(s);
-  const seg = s.segments[s.idx];
+  const seg = respell(s.segments[s.idx], s.settings.pronunciations);
   const starts = wordCharStarts(seg);
   const from = fromWord > 0 ? (starts[fromWord] ?? 0) : 0;
   // A speed or voice change restarts the sentence, possibly while it is still starting. Without this,
@@ -361,11 +365,13 @@ async function speakSystem(s: Session, fromWord: number) {
     s.idx++;
     return speakSystem(s, 0);
   }
-  speakSystemPiece(s, fromWord, pieces, 0, starts, voice);
+  speakSystemPiece(s, seg, fromWord, pieces, 0, starts, voice);
 }
 
 function speakSystemPiece(
   s: Session,
+  /** The sentence as spoken (pronunciation fixes applied). */
+  seg: SpeechSegment,
   fromWord: number,
   pieces: (readonly [number, number])[],
   k: number,
@@ -373,7 +379,6 @@ function speakSystemPiece(
   voice: SpeechSynthesisVoice | null | undefined,
   attempt = 0,
 ) {
-  const seg = s.segments[s.idx];
   const offset = pieces[k][0];
   const u = new SpeechSynthesisUtterance(seg.text.slice(offset, pieces[k][1]));
   if (voice) {
@@ -408,7 +413,7 @@ function speakSystemPiece(
   u.onend = () => {
     if (stale()) return;
     s.utter = null;
-    if (k + 1 < pieces.length) return speakSystemPiece(s, fromWord, pieces, k + 1, starts, voice);
+    if (k + 1 < pieces.length) return speakSystemPiece(s, seg, fromWord, pieces, k + 1, starts, voice);
     s.idx++;
     speakSystem(s, 0);
   };
@@ -419,7 +424,7 @@ function speakSystemPiece(
   };
   s.utter = u;
   // Chrome can drop a speak() that comes straight after cancel(), and then nothing plays: cancel only
-  // what is still speaking, and if the utterance hasn't started in a few seconds, speak it again.
+  // what is still speaking, and if the utterance hasn't started after a long while, speak it again.
   const speak = () => {
     if (stale()) return;
     speechSynthesis.resume();
@@ -429,12 +434,14 @@ function speakSystemPiece(
     speechSynthesis.cancel();
     setTimeout(speak, 100);
   } else speak();
+  // Only a last resort: a voice the system has to load first can take seconds to start, and
+  // cancelling it just as it starts is what leaves Chrome's speech stuck.
   setTimeout(() => {
-    if (started || stale() || s.paused || attempt >= 2) return;
+    if (started || stale() || s.paused || attempt >= 1) return;
     s.utter = null;
     speechSynthesis.cancel();
-    setTimeout(() => session === s && !s.utter && !s.paused && speakSystemPiece(s, fromWord, pieces, k, starts, voice, attempt + 1), 150);
-  }, 3000);
+    setTimeout(() => session === s && !s.utter && !s.paused && speakSystemPiece(s, seg, fromWord, pieces, k, starts, voice, attempt + 1), 150);
+  }, SYSTEM_START_TIMEOUT_MS);
 }
 
 function silenceSystem(s: Session) {
@@ -511,12 +518,14 @@ async function applySettings(next: Settings) {
     return;
   }
 
+  const fixesChanged = JSON.stringify(prev.pronunciations) !== JSON.stringify(next.pronunciations);
   if (s.kind === 'system') {
-    if ((prev.speed !== next.speed || prev.systemVoice !== next.systemVoice) && !s.paused) speakSystem(s, s.wordIdx);
+    if ((prev.speed !== next.speed || prev.systemVoice !== next.systemVoice || fixesChanged) && !s.paused) speakSystem(s, s.wordIdx);
     return;
   }
 
   const needsRegen =
+    fixesChanged ||
     prev.voice !== next.voice ||
     prev.piperVoice !== next.piperVoice ||
     prev.supertonicVoice !== next.supertonicVoice ||
@@ -565,8 +574,10 @@ if (navigator.mediaSession) {
 
 // ---------- diagnostics / samples ----------
 
-async function speakSample({ text, settings }: { text: string; settings: Settings }): Promise<Record<string, unknown>> {
+async function speakSample({ text, settings, asIs }: { text: string; settings: Settings; asIs?: boolean }): Promise<Record<string, unknown>> {
   stop();
+  // asIs: the settings page plays a fix's spelling exactly as typed, before it is saved.
+  if (!asIs) text = respellText(text, settings.pronunciations);
   if ((await resolveKind(settings)) === 'system') {
     const u = new SpeechSynthesisUtterance(text);
     const v = await pickSystemVoice(settings.systemVoice);
@@ -580,11 +591,60 @@ async function speakSample({ text, settings }: { text: string; settings: Setting
   const { modelSpeed, rate } = splitSpeed(settings.speed);
   const target = await neuralTarget(settings);
   const r = await rpc('generate', { text, words: [], voice: target.voice, speed: modelSpeed, engine: target.engine });
-  if (await tooSlow(settings, r.engine, r.realtime)) return { ...(await speakSample({ text, settings })), slow: gpuSlow };
+  if (await tooSlow(settings, r.engine, r.realtime)) return { ...(await speakSample({ text, settings, asIs: true })), slow: gpuSlow };
   const audio = new Audio(URL.createObjectURL(floatWav(r.samples, r.sampleRate)));
   audio.playbackRate = rate;
   await audio.play();
   return { engine: r.engine, genMs: r.genMs, audioSec: +r.audioSec.toFixed(2), speedVsRealtime: +(r.audioSec / (r.genMs / 1000)).toFixed(2) };
+}
+
+// ---------- saving a page as audio ----------
+
+/** The export in progress (one at a time). */
+let exporting: { job: string; cancelled: boolean } | null = null;
+/** How long a finished file's blob: URL stays valid for the save page to fetch it. */
+const EXPORT_URL_MS = 10 * 60_000;
+
+/**
+ * Voices the sentences one after another into an audio file, with a natural voice (Lite mode's system
+ * voices can't be recorded). Runs alongside reading: the worker takes one sentence at a time from either.
+ */
+async function exportAudio(m: { job: string; segments: SpeechSegment[]; settings: Settings; title: string }) {
+  if (exporting) throw new Error('Spokify is already saving a page as audio. Wait for it to finish, or cancel it.');
+  const job = (exporting = { job: m.job, cancelled: false });
+  const exportUpdate = (u: ExportUpdate) => chrome.runtime.sendMessage({ target: 'ui', type: 'export', job: m.job, ...u }).catch(() => {});
+  (async () => {
+    let file: Awaited<ReturnType<typeof createAudioFile>> | null = null;
+    try {
+      const { modelSpeed } = splitSpeed(m.settings.speed);
+      const target = await neuralTarget(m.settings);
+      file = await createAudioFile(m.title);
+      let engine: EngineId | undefined;
+      let seconds = 0;
+      for (let i = 0; i < m.segments.length; i++) {
+        if (job.cancelled) {
+          await file.cancel().catch(() => {});
+          return exportUpdate({ state: 'cancelled' });
+        }
+        const text = respell(m.segments[i], m.settings.pronunciations).text;
+        const r = await rpc('generate', { text, words: [], voice: target.voice, speed: modelSpeed, engine: target.engine });
+        engine = r.engine;
+        await file.add(r.samples, r.sampleRate);
+        seconds += r.audioSec;
+        exportUpdate({ state: 'progress', done: i + 1, total: m.segments.length, seconds, engine });
+      }
+      const out = await file.finish();
+      const url = URL.createObjectURL(out.blob);
+      setTimeout(() => URL.revokeObjectURL(url), EXPORT_URL_MS);
+      exportUpdate({ state: 'done', url, ext: out.ext, bytes: out.blob.size, seconds: out.seconds, engine });
+    } catch (e) {
+      await file?.cancel().catch(() => {});
+      exportUpdate({ state: 'error', message: String((e as Error)?.message ?? e) });
+    } finally {
+      if (exporting === job) exporting = null;
+    }
+  })();
+  return { ok: true };
 }
 
 const actions: Record<HostCommand['type'], (m: any) => unknown> = {
@@ -634,6 +694,10 @@ const actions: Record<HostCommand['type'], (m: any) => unknown> = {
   }),
   benchmark: (m) => rpc('benchmark', { engine: m.engine }),
   speakSample,
+  export: exportAudio,
+  exportCancel: (m) => {
+    if (exporting && (!m.job || exporting.job === m.job)) exporting.cancelled = true;
+  },
 };
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {

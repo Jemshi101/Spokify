@@ -1,7 +1,7 @@
 // Service worker: starts the audio host, relays messages, owns menus, shortcuts and tab lifecycle.
 import { loadSettings } from '../shared/settings';
 import { parseDocUrl } from '../docs/gdoc';
-import type { HostCommand } from '../shared/messages';
+import type { HostCommand, SpeechSegment } from '../shared/messages';
 
 const HOST_URL = 'host.html';
 const PDF_VIEWER = 'pdf.html';
@@ -99,8 +99,8 @@ function isViewer(url?: string) {
 }
 
 /** What a viewer opened for a tab should do once it has loaded. */
-type ViewerStart = 'read' | 'summarize';
-const startParam = (start: ViewerStart) => (start === 'summarize' ? 'summarize' : 'autoplay');
+type ViewerStart = 'read' | 'summarize' | 'save';
+const startParam = (start: ViewerStart) => (start === 'read' ? 'autoplay' : start);
 
 /** Google Docs draws on a canvas: read its export in our reader, in a new tab next to the editor. */
 async function openDoc(tab: chrome.tabs.Tab, start: ViewerStart = 'read') {
@@ -137,7 +137,7 @@ async function readingTab(): Promise<{ tabId: number; url: string } | null> {
 async function toReader(msg: { tabId?: number; mode: string }, start: ViewerStart) {
   const tabId: number = msg.tabId ?? (await activeTabId());
   const tab = await chrome.tabs.get(tabId);
-  const cmd = { type: start === 'summarize' ? 'summarize' : 'extract', mode: msg.mode };
+  const cmd = { type: start === 'summarize' ? 'summarize' : start === 'save' ? 'collect' : 'extract', mode: msg.mode };
   if (isViewer(tab.url)) return chrome.runtime.sendMessage({ target: 'tab', tabId, payload: cmd });
   if (parseDocUrl(tab.url)) {
     await openDoc(tab, start);
@@ -177,6 +177,18 @@ const handlers: Record<string, (msg: any, sender: chrome.runtime.MessageSender) 
   extract: (msg) => toReader(msg, 'read'),
   // From popup / menu / shortcut: summarize the tab's page (or selection) in its summary panel.
   summarize: (msg) => toReader(msg, 'summarize'),
+  // From popup / menu / a viewer opened to save: collect the tab's sentences and open the save page.
+  async saveAudio(msg) {
+    const tabId: number = msg.tabId ?? (await activeTabId());
+    const r = (await toReader({ tabId, mode: msg.mode }, 'save')) as { segments?: SpeechSegment[]; title?: string; mode?: string; pdf?: boolean; docs?: boolean };
+    if (!r?.segments) return r; // a PDF or Google Doc opens in our reader first, which then asks again
+    if (!r.segments.length) return { ok: false, count: 0 };
+    const job = `export-${Date.now()}`;
+    await chrome.storage.session.set({ [job]: { segments: r.segments, title: r.title ?? '', mode: r.mode } });
+    const tab = await chrome.tabs.get(tabId);
+    await chrome.tabs.create({ url: chrome.runtime.getURL(`save.html?job=${job}`), index: tab.index + 1, openerTabId: tabId });
+    return { ok: true, count: r.segments.length };
+  },
   async openSettings(msg) {
     await chrome.tabs.create({ url: chrome.runtime.getURL(`options.html${msg.section ? `#${msg.section}` : ''}`) });
   },
@@ -189,7 +201,7 @@ const handlers: Record<string, (msg: any, sender: chrome.runtime.MessageSender) 
   // Player controls and diagnostics: pass through to the host.
   async host(msg) {
     const cmd = msg.payload as HostCommand;
-    if (cmd.type === 'speakSample' || cmd.type === 'warmup') (cmd as any).settings = await loadSettings();
+    if (cmd.type === 'speakSample' || cmd.type === 'warmup' || cmd.type === 'export') (cmd as any).settings = await loadSettings();
     if (cmd.type === 'status' || cmd.type === 'toggle' || cmd.type === 'next' || cmd.type === 'prev' || cmd.type === 'stop') {
       return (await toHostIfRunning(cmd)) ?? { active: false };
     }
@@ -261,6 +273,9 @@ chrome.runtime.onInstalled.addListener((details) => {
     chrome.contextMenus.create({ id: 'read-page', title: 'Read this page aloud', contexts: ['page'] });
     chrome.contextMenus.create({ id: 'summarize-selection', title: 'Summarize selection', contexts: ['selection'] });
     chrome.contextMenus.create({ id: 'summarize-page', title: 'Summarize this page', contexts: ['page'] });
+    chrome.contextMenus.create({ id: 'save-selection', title: 'Save selection as audio', contexts: ['selection'] });
+    chrome.contextMenus.create({ id: 'save-page', title: 'Save this page as audio', contexts: ['page'] });
+    chrome.contextMenus.create({ id: 'fix-pronunciation', title: 'Fix how Spokify says “%s”', contexts: ['selection'] });
     chrome.contextMenus.create({
       id: 'read-pdf-link',
       title: 'Read PDF aloud',
@@ -276,8 +291,14 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
     openPdf(undefined, info.linkUrl).catch(console.warn);
     return;
   }
+  if (info.menuItemId === 'fix-pronunciation') {
+    const word = (info.selectionText ?? '').trim().replace(/\s+/g, ' ').slice(0, 60);
+    chrome.tabs.create({ url: chrome.runtime.getURL(`options.html?fix=${encodeURIComponent(word)}#pronunciation`) }).catch(console.warn);
+    return;
+  }
   if (tab?.id == null) return;
   const id = String(info.menuItemId);
   const mode = id.endsWith('selection') ? 'selection' : 'page';
-  (id.startsWith('summarize') ? handlers.summarize : handlers.extract)({ mode, tabId: tab.id }, {}).catch(console.warn);
+  const handler = id.startsWith('summarize') ? handlers.summarize : id.startsWith('save') ? handlers.saveAudio : handlers.extract;
+  handler({ mode, tabId: tab.id }, {}).catch(console.warn);
 });

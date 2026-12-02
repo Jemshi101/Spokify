@@ -1,4 +1,6 @@
-export type EngineId = 'webgpu-fp32' | 'wasm-q8' | 'piper' | 'supertonic';
+import { cleanPronunciations, type Pronunciation } from './pronounce';
+
+export type EngineId ='webgpu-fp32' | 'wasm-q8' | 'piper' | 'supertonic';
 /**
  * 'auto' = Kokoro on a fast GPU, else Supertonic on a fast CPU, else Piper.
  * 'system' = the browser's built-in voices (lite mode).
@@ -23,6 +25,8 @@ export interface Settings {
   /** AI summaries: a list of key points, or a short paragraph. */
   summaryType: SummaryType;
   summaryLength: SummaryLength;
+  /** Words the voices say wrong, and how to say them. */
+  pronunciations: Pronunciation[];
 }
 
 export type SummaryType = 'key-points' | 'tldr';
@@ -41,6 +45,7 @@ export const DEFAULT_SETTINGS: Settings = {
   speed: 1,
   summaryType: 'key-points',
   summaryLength: 'medium',
+  pronunciations: [],
 };
 
 export const SPEED_STEPS = [0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
@@ -138,6 +143,7 @@ export async function loadSettings(): Promise<Settings> {
   if (!SUPERTONIC_VOICES.some((v) => v.id === s.supertonicVoice)) s.supertonicVoice = DEFAULT_SUPERTONIC_VOICE;
   if (s.summaryType !== 'key-points' && s.summaryType !== 'tldr') s.summaryType = DEFAULT_SETTINGS.summaryType;
   if (!['short', 'medium', 'long'].includes(s.summaryLength)) s.summaryLength = DEFAULT_SETTINGS.summaryLength;
+  s.pronunciations = cleanPronunciations(s.pronunciations);
   return s;
 }
 
