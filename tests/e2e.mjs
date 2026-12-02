@@ -9,6 +9,8 @@ import { freshExtensionScripts } from './profile.mjs';
 const arg = (name, def) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split('=')[1] ?? def;
 const engine = arg('engine', 'auto');
 const skipPause = process.argv.includes('--skip-pause');
+// --browser=/path/to/binary runs the checks in another Chromium browser (e.g. Opera), with its own profile.
+const browserPath = arg('browser', undefined);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const ARTICLE = `<!doctype html><html><head><title>Test article</title></head><body>
@@ -145,7 +147,8 @@ const check = (name, ok, detail = '') => {
 const browser = await puppeteer.launch({
   headless: true,
   pipe: true,
-  userDataDir: freshExtensionScripts(path.resolve('.e2e-profile')), // keeps downloaded models cached between runs
+  ...(browserPath && { executablePath: browserPath }),
+  userDataDir: freshExtensionScripts(path.resolve(browserPath ? `.e2e-profile-${path.basename(browserPath)}` : '.e2e-profile')), // keeps downloaded models cached between runs
   enableExtensions: [path.resolve('dist')],
   args: ['--mute-audio', '--enable-unsafe-webgpu', '--autoplay-policy=no-user-gesture-required'],
 });
@@ -734,7 +737,7 @@ try {
   {
     const opt = await browser.newPage();
     await opt.goto(`chrome-extension://${extId}/options.html#summaries`);
-    const ai = await waitFor(() => opt.$eval('#aiStatus', (e) => (e.dataset.state ? e.textContent : '')), 10000);
+    const ai = await waitFor(() => opt.$eval('#aiStatus', (e) => (e.dataset.state ? e.textContent : '')), 20000); // Opera waits up to 15 s for its Web AI to start
     const shortcuts = await opt.$$eval('#shortcutList tr', (rows) => rows.length);
     await opt.select('#summaryLength', 'short');
     const saved = await waitFor(async () => (await ext.evaluate(() => chrome.storage.sync.get('settings'))).settings?.summaryLength === 'short', 5000);
