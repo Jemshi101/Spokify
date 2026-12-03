@@ -1,4 +1,5 @@
 import type { EngineChoice, EngineId, Settings } from './settings';
+import type { SavedAudioInfo } from './library';
 
 /** One unit of speech: a sentence (or a chunk of a long one) plus the words to highlight. */
 export interface SpeechSegment {
@@ -39,8 +40,9 @@ export type HostCommand =
   | { type: 'benchmark'; engine: EngineId }
   | { type: 'speakSample'; text: string; settings: Settings }
   /** Save these sentences as an audio file; progress and the result arrive as 'export' UiEvents. */
-  | { type: 'export'; job: string; segments: SpeechSegment[]; settings: Settings; title: string }
-  | { type: 'exportCancel'; job?: string };
+  | { type: 'export'; job: string; segments: SpeechSegment[]; settings: Settings; title: string; pageUrl?: string }
+  | { type: 'exportCancel'; job?: string }
+  | { type: 'exportStatus' };
 
 export type PlayerAction = 'toggle' | 'next' | 'prev' | 'stop';
 
@@ -89,9 +91,9 @@ export type UiEvent =
   | { target: 'ui'; type: 'status'; status: HostStatus }
   | ({ target: 'ui'; type: 'export'; job: string } & ExportUpdate);
 
-/** How saving a page as audio is going. `url` (state 'done') is a blob: URL that lives a few minutes. */
+/** How saving a page as audio is going. When done, the file is in the saved-audio library. */
 export type ExportUpdate =
-  | { state: 'progress'; done: number; total: number; seconds: number; engine?: EngineId }
-  | { state: 'done'; url: string; ext: string; bytes: number; seconds: number; engine?: EngineId }
+  | { state: 'progress'; done: number; total: number; seconds: number; voice: string }
+  | { state: 'done'; file: SavedAudioInfo }
   | { state: 'cancelled' }
   | { state: 'error'; message: string };

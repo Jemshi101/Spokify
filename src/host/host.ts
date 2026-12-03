@@ -5,13 +5,14 @@
 //  - kokoro: the TTS worker renders sentences ahead of time; <audio> plays them.
 //  - system: the browser's speechSynthesis (lite mode for machines without WebGPU);
 //            word highlighting comes from its boundary events.
-import { ENGINES, splitSpeed, type EngineId, type Settings } from '../shared/settings';
+import { ENGINES, splitSpeed, voiceLabel, type EngineId, type Settings } from '../shared/settings';
 import type { ExportUpdate, HostCommand, HostStatus, LoadInfo, ReadingStats, SpeechSegment, TabEvent } from '../shared/messages';
 import { floatWav } from './wav';
 import { pickSystemVoice, systemVoices } from './voices';
 import { chunkSentence } from '../shared/text';
 import { respell, respellText } from '../shared/pronounce';
 import { createAudioFile } from './encode';
+import { saveAudio as saveToLibrary } from '../shared/library';
 
 /** Browser speech can stall on long utterances, so Lite mode speaks a sentence in pieces this long. */
 const SYSTEM_PIECE_CHARS = 160;
@@ -600,26 +601,34 @@ async function speakSample({ text, settings, asIs }: { text: string; settings: S
 
 // ---------- saving a page as audio ----------
 
-/** The export in progress (one at a time). */
-let exporting: { job: string; cancelled: boolean } | null = null;
-/** How long a finished file's blob: URL stays valid for the save page to fetch it. */
-const EXPORT_URL_MS = 10 * 60_000;
+/** The export in progress (one at a time), and how it was last going (for a dialog that opens late). */
+interface ExportJob {
+  job: string;
+  cancelled: boolean;
+  last: ExportUpdate | null;
+}
+let exporting: ExportJob | null = null;
 
 /**
  * Voices the sentences one after another into an audio file, with a natural voice (Lite mode's system
- * voices can't be recorded). Runs alongside reading: the worker takes one sentence at a time from either.
+ * voices can't be recorded), and keeps it in the saved-audio library. Runs alongside reading: the
+ * worker takes one sentence at a time from either.
  */
-async function exportAudio(m: { job: string; segments: SpeechSegment[]; settings: Settings; title: string }) {
+async function exportAudio(m: { job: string; segments: SpeechSegment[]; settings: Settings; title: string; pageUrl?: string }) {
   if (exporting) throw new Error('Spokify is already saving a page as audio. Wait for it to finish, or cancel it.');
-  const job = (exporting = { job: m.job, cancelled: false });
-  const exportUpdate = (u: ExportUpdate) => chrome.runtime.sendMessage({ target: 'ui', type: 'export', job: m.job, ...u }).catch(() => {});
+  const job: ExportJob = { job: m.job, cancelled: false, last: null };
+  exporting = job;
+  const exportUpdate = (u: ExportUpdate) => {
+    job.last = u;
+    chrome.runtime.sendMessage({ target: 'ui', type: 'export', job: m.job, ...u }).catch(() => {});
+  };
   (async () => {
     let file: Awaited<ReturnType<typeof createAudioFile>> | null = null;
     try {
       const { modelSpeed } = splitSpeed(m.settings.speed);
       const target = await neuralTarget(m.settings);
       file = await createAudioFile(m.title);
-      let engine: EngineId | undefined;
+      let voice = '';
       let seconds = 0;
       for (let i = 0; i < m.segments.length; i++) {
         if (job.cancelled) {
@@ -628,15 +637,16 @@ async function exportAudio(m: { job: string; segments: SpeechSegment[]; settings
         }
         const text = respell(m.segments[i], m.settings.pronunciations).text;
         const r = await rpc('generate', { text, words: [], voice: target.voice, speed: modelSpeed, engine: target.engine });
-        engine = r.engine;
+        voice = voiceLabel(r.engine, r.voice ?? target.voice);
         await file.add(r.samples, r.sampleRate);
         seconds += r.audioSec;
-        exportUpdate({ state: 'progress', done: i + 1, total: m.segments.length, seconds, engine });
+        exportUpdate({ state: 'progress', done: i + 1, total: m.segments.length, seconds, voice });
       }
       const out = await file.finish();
-      const url = URL.createObjectURL(out.blob);
-      setTimeout(() => URL.revokeObjectURL(url), EXPORT_URL_MS);
-      exportUpdate({ state: 'done', url, ext: out.ext, bytes: out.blob.size, seconds: out.seconds, engine });
+      const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+      const info = { id, title: m.title || 'Untitled page', pageUrl: m.pageUrl ?? '', ext: out.ext, bytes: out.blob.size, seconds: out.seconds, created: Date.now(), voice };
+      await saveToLibrary({ ...info, blob: out.blob });
+      exportUpdate({ state: 'done', file: info });
     } catch (e) {
       await file?.cancel().catch(() => {});
       exportUpdate({ state: 'error', message: String((e as Error)?.message ?? e) });
@@ -698,6 +708,7 @@ const actions: Record<HostCommand['type'], (m: any) => unknown> = {
   exportCancel: (m) => {
     if (exporting && (!m.job || exporting.job === m.job)) exporting.cancelled = true;
   },
+  exportStatus: () => (exporting ? { job: exporting.job, last: exporting.last } : null),
 };
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {

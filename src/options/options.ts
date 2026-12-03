@@ -2,6 +2,7 @@
 import { loadSettings, saveSettings, type SummaryLength, type SummaryType } from '../shared/settings';
 import { STARTING_MESSAGE, browserAi, downloadModel, stateMessage, summaryState } from '../shared/summarize';
 import { MAX_PRONUNCIATIONS, cleanPronunciations, type Pronunciation } from '../shared/pronounce';
+import { clock, deleteAudio, downloadAudio, getAudio, listAudio, sizeLabel } from '../shared/library';
 import { $, bindVoiceControls } from '../popup/voiceControls';
 
 const sw = (msg: object) => chrome.runtime.sendMessage({ target: 'sw', ...msg });
@@ -77,7 +78,7 @@ async function storage() {
   const est = await navigator.storage?.estimate?.().catch(() => null);
   const mb = est?.usage ? Math.round(est.usage / 1e6) : 0;
   $('storageMsg').textContent = mb
-    ? `Voices downloaded on this computer take about ${mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${mb} MB`}. They stay until you remove Spokify.`
+    ? `Downloaded voices and saved audio take about ${mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${mb} MB`} on this computer. Voices stay until you remove Spokify; delete saved audio above.`
     : 'No voices downloaded yet. The first time you read, Spokify downloads the voice it needs.';
 }
 
@@ -163,9 +164,77 @@ async function pronunciation() {
   await render();
 }
 
+async function saved() {
+  const player = $<HTMLAudioElement>('savedPlayer');
+  let playingId = '';
+  const render = async () => {
+    const files = await listAudio().catch(() => []);
+    $('savedEmpty').hidden = files.length > 0;
+    const body = $('savedList');
+    body.replaceChildren();
+    for (const f of files) {
+      const row = body.appendChild(document.createElement('tr'));
+      row.classList.toggle('playing', f.id === playingId);
+      const info = row.appendChild(document.createElement('td'));
+      const t = info.appendChild(document.createElement('div'));
+      t.className = 't';
+      if (/^https?:/.test(f.pageUrl)) {
+        const a = t.appendChild(document.createElement('a'));
+        a.href = f.pageUrl;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        a.textContent = f.title;
+      } else t.textContent = f.title;
+      const m = info.appendChild(document.createElement('div'));
+      m.className = 'm';
+      const when = new Date(f.created).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+      m.textContent = [clock(f.seconds), sizeLabel(f.bytes), f.voice, when].filter(Boolean).join(' · ');
+      const act = row.appendChild(document.createElement('td'));
+      act.className = 'act';
+      const btn = (label: string, title: string, fn: () => void) => {
+        const b = act.appendChild(document.createElement('button'));
+        b.type = 'button';
+        b.textContent = label;
+        b.title = title;
+        b.onclick = fn;
+      };
+      btn('▶', 'Play', async () => {
+        const file = await getAudio(f.id);
+        if (!file) return render();
+        if (player.src) URL.revokeObjectURL(player.src);
+        player.src = URL.createObjectURL(file.blob);
+        player.hidden = false;
+        playingId = f.id;
+        player.play().catch(() => {});
+        render();
+      });
+      btn('Download', `Download ${f.title}`, async () => {
+        const file = await getAudio(f.id);
+        if (file) downloadAudio(file);
+      });
+      btn('Delete', 'Delete this file', async () => {
+        if (!confirm(`Delete “${f.title}”?`)) return;
+        if (playingId === f.id) {
+          player.pause();
+          player.hidden = true;
+          playingId = '';
+        }
+        await deleteAudio(f.id);
+        render();
+        storage();
+      });
+    }
+  };
+  // A file saved while this page is open shows up at once.
+  chrome.runtime.onMessage.addListener((msg) => {
+    if (msg?.target === 'ui' && msg.type === 'export' && msg.state === 'done') render().then(storage);
+  });
+  await render();
+}
+
 async function init() {
   about();
-  await Promise.all([voices(), pronunciation(), summaries(), shortcuts(), storage()]);
+  await Promise.all([voices(), pronunciation(), saved(), summaries(), shortcuts(), storage()]);
   const target = location.hash && document.getElementById(location.hash.slice(1));
   if (target) {
     target.scrollIntoView({ block: 'start' });

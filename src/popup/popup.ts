@@ -55,10 +55,11 @@ async function init() {
     const r = await sw({ type: 'saveAudio', mode: 'auto' });
     if (r?.error) $('msg').textContent = `Can't save this page: ${r.error}`;
     else if (r?.count === 0) $('msg').textContent = 'Nothing to save here';
-    else window.close(); // the save page (or our PDF / Google Docs reader) opens in a new tab
+    else window.close(); // the save dialog shows on the page (PDFs and Google Docs open in our reader first)
   };
   for (const a of ['prev', 'toggle', 'next', 'stop']) $(a).onclick = () => host(a);
   $('settings').onclick = () => chrome.runtime.openOptionsPage();
+  $('saved').onclick = () => sw({ type: 'openSettings', section: 'saved' }).then(() => window.close());
   $('diag').onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL('diag.html') });
 
   renderStatus(await host('status'));

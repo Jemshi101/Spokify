@@ -2,6 +2,17 @@
 
 Chrome/Opera/Edge extension (MV3) that reads web pages aloud with natural voices that run **locally**: Kokoro-82M (via kokoro-js, WebGPU) on capable graphics, Supertonic 2 or Piper voices on the CPU everywhere else. Read-along sentence + word highlighting, background play, no servers or API keys.
 
+![Spokify reading an article: each sentence and word is highlighted as it's spoken](docs/demo.gif)
+
+🔊 **[Hear the voice](docs/sample.m4a)**: the article above saved as audio with Spokify (Kokoro, voice Heart). The GIF has no sound.
+
+**[Download the latest release](https://github.com/Jemshi101/Spokify/releases/latest)** · [Changelog](CHANGELOG.md)
+
+| | |
+|---|---|
+| ![Listen to any article](store/images/screenshot-1.png) | ![The popup: read the page or a selection, pick a voice and speed](store/images/screenshot-2.png) |
+| ![Save a page as audio](store/images/screenshot-3.png) | ![Pronunciation fixes and saved audio in the settings](store/images/screenshot-4.png) |
+
 ## Develop
 
 ```sh
@@ -14,6 +25,7 @@ node tools/try-sites.mjs <url>...   # what would be read on real pages (GREP=reg
 node tools/quality-probe.mjs        # GPU vs CPU voice similarity by sentence length
 OUT=<dir> node tools/engine-probe.mjs [chrome|opera]   # audio stats per engine
 npm run icons          # re-render icons from tools/icon.svg
+npm run demo           # docs/demo.gif + docs/sample.m4a for this README (needs a build)
 ```
 
 Load `dist/` as an unpacked extension: `chrome://extensions` (or `opera://extensions`, `edge://extensions`) → Developer mode → Load unpacked.
@@ -38,7 +50,7 @@ The store zip is `dist/` without the manifest `key` (the Chrome Web Store reject
 - Floating player: previous / play-pause / next, jump to highlight (when it is off-screen), voice, speed (click to cycle), stop; media keys work too
 - PDFs: press Read on a PDF tab, or right-click a PDF link → **Read PDF aloud** (opens the built-in viewer)
 - Google Docs: press Read on a Docs tab; the document opens in Spokify's Docs reader in a new tab (Docs draws on a canvas, so it is read from its export with your Google sign-in)
-- **Save as audio**: popup **💾 Save as audio** or right-click **Save this page as audio** / **Save selection as audio**. A tab shows progress, then downloads an `.m4a` (AAC, 64 kbps mono, via Mediabunny and the browser's WebCodecs encoder; `.webm` Opus where AAC is missing) and plays it
+- **Save as audio**: popup **💾 Save as audio** or right-click **Save this page as audio** / **Save selection as audio**. A dialog on the page shows the progress, then plays the file and downloads it; every file is kept under Settings → **Saved audio** (play, download, delete). `.m4a` (AAC mono via Mediabunny and the browser's WebCodecs encoder: 64 kbps, or 96 kbps where Windows' encoder needs it; `.webm` Opus where AAC is missing)
 - **Pronunciation fixes**: settings page → **Pronunciation**, or select a word → right-click **Fix how Spokify says…**. Whole words or phrases are replaced in what the voice is given (lowercase fixes ignore case); highlighting stays on the written words
 - Reading a page again resumes where you stopped (the player offers **Restart**)
 - **AI summary**: popup **✨ Summarize**, right-click **Summarize this page** / **Summarize selection**, or a shortcut you set. The summary shows in a panel on the page with **Read aloud** and **Copy**. It uses the browser's own on-device model through the standard Summarizer API, so text never leaves the computer; long pages are summarized part by part, then together.

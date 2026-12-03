@@ -32,7 +32,7 @@ const builds = [
       pdf: 'src/pdf/viewer.ts',
       welcome: 'src/welcome/welcome.ts',
       docs: 'src/docs/viewer.ts',
-      save: 'src/save/save.ts',
+      'audio-panel': 'src/audio/panel.ts',
     },
   },
   { ...common, format: 'iife', outdir: 'dist', entryPoints: { content: 'src/content/index.ts' } },

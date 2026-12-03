@@ -123,6 +123,14 @@ export const VOICES: { id: string; label: string }[] = [
   { id: 'bm_daniel', label: 'Daniel · UK male' },
 ];
 
+/** "Kokoro · Heart · US female", "Supertonic · Female 4", "Piper · Lessac · US female". */
+export function voiceLabel(engine: EngineId | undefined, voice: string): string {
+  if (engine === 'piper') return `Piper · ${PIPER_VOICES.find((v) => v.id === voice)?.label ?? voice}`;
+  if (engine === 'supertonic') return `Supertonic · ${SUPERTONIC_VOICES.find((v) => v.id === voice)?.label ?? voice}`;
+  if (engine) return `Kokoro · ${VOICES.find((v) => v.id === voice)?.label ?? voice}`;
+  return '';
+}
+
 export function clampSpeed(speed: number): number {
   return Math.min(MAX_SPEED, Math.max(MIN_SPEED, Math.round(speed * 100) / 100));
 }

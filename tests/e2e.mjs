@@ -529,29 +529,44 @@ try {
     const cdp = await browser.target().createCDPSession();
     await cdp.send('Browser.setDownloadBehavior', { behavior: 'deny' }); // don't drop files in ~/Downloads
     await setSettings({ engine: 'piper', voice: 'af_heart', piperVoice: 'en_US-lessac-medium', speed: 1, pronunciations: [{ word: 'reading', say: 'reeding' }] });
+    // Start with an empty saved-audio list (the profile is reused: the demo and screenshot tools save files too).
+    await ext.evaluate(() => new Promise((res) => { const r = indexedDB.deleteDatabase('spokify-audio'); r.onsuccess = r.onerror = r.onblocked = res; }));
     await page.goto(`${base}/article`);
     await page.bringToFront();
     const r = await call({ type: 'saveAudio', mode: 'page', tabId });
-    const target = await browser.waitForTarget((t) => t.url().includes('/save.html'), { timeout: 10000 }).catch(() => null);
-    const save = target && (await target.page());
+    // The dialog is an extension page in an iframe on the page itself.
+    const findDialog = () => page.frames().find((f) => f.url().includes('/audio-panel.html'));
+    const dialog = await waitFor(async () => findDialog(), 10000);
     let saved = null;
-    if (save) {
-      await save
+    if (dialog) {
+      await dialog
         .waitForFunction(() => { const s = document.getElementById('status'); return s.textContent.startsWith('Saved') || s.dataset.state === 'error'; }, { timeout: 180000 })
         .catch(() => {});
-      saved = await save.evaluate(async () => {
+      saved = await dialog.evaluate(async () => {
         const status = document.getElementById('status').textContent;
         const a = document.getElementById('player');
         if (!a.getAttribute('src')) return { status };
         if (a.readyState < 1) await new Promise((res) => a.addEventListener('loadedmetadata', res, { once: true }));
         const head = [...new Uint8Array(await (await fetch(a.src)).arrayBuffer()).slice(0, 8)];
         const kind = String.fromCharCode(...head.slice(4, 8)) === 'ftyp' ? 'mp4' : head[0] === 0x1a && head[1] === 0x45 ? 'webm' : head.join(',');
-        return { status, duration: Math.round(a.duration), kind, notes: document.getElementById('notes').textContent };
+        return { status, duration: Math.round(a.duration), kind, notes: document.getElementById('notes').textContent, download: !document.getElementById('download').hidden };
       });
-      await save.close();
+      await dialog.click('#close').catch(() => {});
     }
-    check('saves the page as an audio file', r?.count === 10 && saved?.duration > 10 && ['mp4', 'webm'].includes(saved.kind) && /pronunciation fixes/.test(saved.notes),
-      JSON.stringify({ count: r?.count, ...saved }));
+    const closed = await waitFor(async () => !findDialog(), 3000);
+    check('saves the page as an audio file, in a dialog on the page', r?.count === 10 && saved?.duration > 10 && ['mp4', 'webm'].includes(saved.kind) && saved.download && /pronunciation fixes/.test(saved.notes) && closed,
+      JSON.stringify({ count: r?.count, ...saved, closed }));
+
+    // The settings page lists it, with play / download / delete.
+    const lib = await browser.newPage();
+    await lib.goto(`chrome-extension://${extId}/options.html#saved`);
+    const listed = await waitFor(() => lib.$$eval('#savedList tr', (rows) => rows.map((x) => x.textContent)), 5000);
+    lib.on('dialog', (d) => d.accept());
+    await lib.click('#savedList tr button:last-child').catch(() => {});
+    const afterDelete = await waitFor(() => lib.$eval('#savedEmpty', (e) => !e.hidden), 5000);
+    check('saved audio is listed on the settings page and can be deleted', listed?.length === 1 && /Test article/.test(listed[0]) && /Piper/.test(listed[0]) && !!afterDelete,
+      JSON.stringify({ listed, afterDelete }));
+    await lib.close();
     await cdp.detach();
     await setSettings({ engine, voice: 'af_heart', speed: 2.5 });
   }

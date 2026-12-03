@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Save as audio · Spokify</title>
+<link rel="icon" href="icons/32.png">
+<style>
+  /* Shown inside web pages (an iframe in a corner), so it keeps one dark look like the player and summary panel. */
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: transparent; }
+  body { color: #f4f4f6; font: 13px/1.5 system-ui, -apple-system, sans-serif; }
+  body.tab { background: #141418; display: flex; justify-content: center; padding: 40px 16px; }
+  .card { width: 100%; border-radius: 14px; background: #1d1d22; padding: 10px 14px 14px; }
+  body.tab .card { max-width: 480px; }
+  header { display: flex; align-items: center; gap: 8px; }
+  h1 { all: unset; flex: 1; font-weight: 600; font-size: 14px; }
+  h1 svg { vertical-align: -3px; margin-right: 6px; fill: #ffb300; }
+  .title { margin: 6px 0 0; font-weight: 600; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .muted { opacity: .7; }
+  .track { margin: 10px 0 6px; height: 3px; background: #3a3a44; border-radius: 2px; overflow: hidden; }
+  .bar { height: 100%; width: 0; background: #ffb300; transition: width .3s; }
+  #status { opacity: .9; }
+  #status[data-state=error] { color: #ffc46b; opacity: 1; }
+  audio { width: 100%; height: 36px; margin-top: 10px; color-scheme: dark; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+  button { all: unset; cursor: pointer; border-radius: 8px; padding: 6px 12px; background: #34343c; font-weight: 600; font-size: 12px; }
+  button:hover { background: #44444e; } button:focus-visible { outline: 2px solid #7aa7ff; }
+  button.primary { background: #ffb300; color: #1d1d22; } button.primary:hover { background: #ffc233; }
+  button.close { padding: 4px 8px; background: none; font-size: 16px; line-height: 1; opacity: .8; } button.close:hover { background: #34343c; opacity: 1; }
+  .note { margin: 8px 0 0; font-size: 11px; opacity: .6; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="card">
+  <header>
+    <h1><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20h14v-2H5v2zm7-18v10.17l-3.59-3.58L7 10l5 5 5-5-1.41-1.41L13 12.17V2h-2z"/></svg>Save as audio</h1>
+    <button id="close" class="close" title="Close (saving carries on)" aria-label="Close">✕</button>
+  </header>
+  <p id="title" class="title"></p>
+  <div id="voice" class="muted"></div>
+  <div id="track" class="track"><div id="bar" class="bar"></div></div>
+  <div id="status" role="status">Starting…</div>
+  <audio id="player" controls hidden></audio>
+  <div class="row">
+    <button id="download" class="primary" hidden>Download</button>
+    <button id="cancel">Cancel</button>
+    <button id="library">All saved audio</button>
+  </div>
+  <p id="notes" class="note" hidden></p>
+  <p id="hint" class="note">You can close this or leave the page: saving carries on, and the file appears under Settings → Saved audio.</p>
+</div>
+<script src="audio-panel.js" type="module"></script>
+</body>
+</html>

@@ -177,16 +177,19 @@ const handlers: Record<string, (msg: any, sender: chrome.runtime.MessageSender) 
   extract: (msg) => toReader(msg, 'read'),
   // From popup / menu / shortcut: summarize the tab's page (or selection) in its summary panel.
   summarize: (msg) => toReader(msg, 'summarize'),
-  // From popup / menu / a viewer opened to save: collect the tab's sentences and open the save page.
+  // From popup / menu / a viewer opened to save: collect the tab's sentences and show the save dialog
+  // on the page (it starts the export). Pages that won't show it get the dialog in a tab of its own.
   async saveAudio(msg) {
     const tabId: number = msg.tabId ?? (await activeTabId());
     const r = (await toReader({ tabId, mode: msg.mode }, 'save')) as { segments?: SpeechSegment[]; title?: string; mode?: string; pdf?: boolean; docs?: boolean };
     if (!r?.segments) return r; // a PDF or Google Doc opens in our reader first, which then asks again
     if (!r.segments.length) return { ok: false, count: 0 };
-    const job = `export-${Date.now()}`;
-    await chrome.storage.session.set({ [job]: { segments: r.segments, title: r.title ?? '', mode: r.mode } });
     const tab = await chrome.tabs.get(tabId);
-    await chrome.tabs.create({ url: chrome.runtime.getURL(`save.html?job=${job}`), index: tab.index + 1, openerTabId: tabId });
+    const job = `export-${Date.now()}`;
+    await chrome.storage.session.set({ [job]: { segments: r.segments, title: r.title ?? '', pageUrl: isViewer(tab.url) ? '' : (tab.url ?? '') } });
+    const panel = { type: 'audioPanel', job };
+    const shown = await (isViewer(tab.url) ? chrome.runtime.sendMessage({ target: 'tab', tabId, payload: panel }) : chrome.tabs.sendMessage(tabId, panel)).catch(() => null);
+    if (!shown?.ok) await chrome.tabs.create({ url: chrome.runtime.getURL(`audio-panel.html?job=${job}`), index: tab.index + 1, openerTabId: tabId });
     return { ok: true, count: r.segments.length };
   },
   async openSettings(msg) {

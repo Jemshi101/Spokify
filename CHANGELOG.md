@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.1
+
+- **Saving audio works on Windows**: it stopped with "This specific encoder configuration (mp4a.40.2, 64000 bps…) is not supported". Windows' AAC encoder only takes a few bitrates, so Spokify now checks which one the encoder accepts before it starts: 64 kbps, else 96 kbps (Windows, about 0.7 MB per minute), else Opus in a `.webm`.
+- **Saving happens in a dialog on the page**, not in a new tab: it shows the progress, then lets you play and download the file. Closing the dialog doesn't stop the saving. (Pages that won't show it get the dialog in a tab of its own.)
+- **Saved audio list**: every file you save is kept in Settings → **Saved audio** (also linked from the popup), with play, download and delete. Files stay on your computer until you delete them.
+- README: a demo of a page being read, a sample of the voice, and screenshots; the store screenshots show the current player, the save dialog and the pronunciation settings.
+
 ## 0.13.0
 
 - **Save as audio**: save a page (or the selected text) as an audio file to listen to later, from the popup's **💾 Save as audio** button or the right-click menu. A tab shows the progress, then downloads the file and lets you play it. The file is an `.m4a` that plays on phones, Windows and Mac (about 0.5 MB per minute); browsers without an AAC encoder (e.g. Chromium on Linux) get a `.webm`. It's voiced on your computer with your natural voice, at your reading speed up to 1.5×. The browser's Lite voices can't be recorded, so Lite mode saves with a natural voice. PDFs and Google Docs open in Spokify's reader first, then save.

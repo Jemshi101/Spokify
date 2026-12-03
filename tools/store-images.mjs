@@ -1,5 +1,5 @@
 // Renders the store images into store/images/ with the built extension (run `npm run build` first):
-//   screenshot-1..4.png        1280×800, for the Chrome Web Store and Opera add-ons
+//   screenshot-1..5.png        1280×800, for the Chrome Web Store and Opera add-ons (and the README)
 //   promo-small-440x280.png    Chrome Web Store small promo tile
 //   promo-marquee-1400x560.png Chrome Web Store marquee (optional)
 // Uses the e2e profile so the voice model is already cached; audio is muted.
@@ -99,11 +99,36 @@ try {
   await popup.close();
   await call({ type: 'host', payload: { type: 'stop' } });
 
-  // 3. Settings page.
+  // 3. Save as audio: the dialog on the page once the file is ready.
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await call({ type: 'saveAudio', mode: 'page', tabId });
+  let dialog;
+  const dEnd = Date.now() + 15000;
+  while (!(dialog = page.frames().find((f) => f.url().includes('/audio-panel.html'))) && Date.now() < dEnd) await sleep(100);
+  await dialog?.waitForFunction(() => !document.getElementById('download').hidden, { timeout: 180000 });
+  await sleep(800);
+  shots.save = await page.screenshot({ type: 'png' });
+  await dialog?.click('#close');
+
+  // 4. Settings: pronunciation fixes and the saved audio (the file just saved).
+  await ext.evaluate(() =>
+    chrome.storage.sync.set({
+      settings: {
+        systemVoice: '', engine: 'auto', voice: 'af_heart', speed: 1,
+        pronunciations: [{ word: 'GCP', say: 'G C P' }, { word: 'usage', say: 'use age' }, { word: 'Vertex AI', say: 'Ver tex A I' }],
+      },
+    }),
+  );
   const opts = await light(await browser.newPage());
   await opts.setViewport({ width: W, height: H, deviceScaleFactor: 1 });
   await opts.goto(extUrl('options.html'));
   await sleep(1500);
+  await opts.evaluate(() => {
+    document.getElementById('fixWord').value = 'kubectl';
+    document.getElementById('fixSay').value = 'cube control';
+    document.getElementById('pronunciation').scrollIntoView({ block: 'start' });
+  });
+  await sleep(400);
   shots.settings = await opts.screenshot({ type: 'png' });
   await opts.close();
 
@@ -146,8 +171,9 @@ try {
 
   await render('screenshot-1.png', slide('Listen to any article', 'Natural voices, with each sentence and word highlighted as it’s read', frame(data(shots.reading), 'thelongread.example/the-quiet-comeback-of-listening')));
   await render('screenshot-2.png', slide('One click to start', 'Read the page or just your selection, pick a voice, set the speed', frame(data(shots.reading), 'thelongread.example/the-quiet-comeback-of-listening') + `<div class="pop"><img src="${data(shots.popup)}"></div>`));
-  await render('screenshot-3.png', slide('Voices that run on your computer', 'No account, no servers: pages never leave your browser', frame(data(shots.settings), 'Spokify settings')));
-  await render('screenshot-4.png', slide('Ready in a minute', 'The voice downloads once, then works offline', frame(data(shots.welcome), 'Welcome to Spokify')));
+  await render('screenshot-3.png', slide('Save it for later', 'Turn a page into an audio file for your phone, made on your computer', frame(data(shots.save), 'thelongread.example/the-quiet-comeback-of-listening')));
+  await render('screenshot-4.png', slide('Say it your way', 'Teach the voice tricky words, and keep your saved audio in one place', frame(data(shots.settings), 'Spokify settings')));
+  await render('screenshot-5.png', slide('Ready in a minute', 'The voice downloads once, then works offline: pages never leave your browser', frame(data(shots.welcome), 'Welcome to Spokify')));
 
   const promo = (w, h, big) => `<!doctype html><html><head><style>
     body { margin: 0; width: ${w}px; height: ${h}px; overflow: hidden; font-family: -apple-system, 'Segoe UI', system-ui, sans-serif;

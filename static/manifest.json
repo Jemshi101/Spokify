@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Spokify",
-  "version": "0.13.0",
+  "version": "0.13.1",
   "description": "Reads web pages, PDFs and Google Docs aloud with natural voices that run on your computer. Read-along highlighting, no account.",
   "action": {
     "default_popup": "popup.html",
@@ -70,6 +70,12 @@
       "description": "Summarize the page (or the selected text)"
     }
   },
+  "web_accessible_resources": [
+    {
+      "resources": ["audio-panel.html"],
+      "matches": ["<all_urls>"]
+    }
+  ],
   "content_security_policy": {
     "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
   },

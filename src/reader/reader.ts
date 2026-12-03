@@ -3,6 +3,7 @@
 import { extractPage, reveal, type Sentence } from './extract';
 import { Player } from './player';
 import { SummaryPanel } from './summaryPanel';
+import { openAudioDialog } from './audioDialog';
 import { STARTING_MESSAGE, browserAi, downloadModel, stateMessage, summarize, summaryState } from '../shared/summarize';
 import { SelectionButton } from './selectionButton';
 import { HoverPlay } from './hoverPlay';
@@ -21,7 +22,7 @@ export interface ReaderOptions {
 }
 
 /** 'auto' (the keyboard shortcut): the selection if there is one, else the page. */
-type ExtractCmd = { type: 'extract' | 'summarize' | 'collect'; mode: 'page' | 'selection' | 'auto' };
+type ExtractCmd = { type: 'extract' | 'summarize' | 'collect'; mode: 'page' | 'selection' | 'auto' } | { type: 'audioPanel'; job: string };
 
 const hasSelection = () => (getSelection()?.toString().trim().length ?? 0) >= 3;
 
@@ -477,6 +478,10 @@ export function createReader(opts: ReaderOptions) {
         respond({ segments: opts.extract(mode).map(toSegment), title: document.title, mode });
         return;
       }
+      case 'audioPanel':
+        openAudioDialog(msg.job);
+        respond({ ok: true });
+        return;
       case 'sentence':
         player.setPaused(false);
         onSentence(msg);
