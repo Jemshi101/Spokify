@@ -32,6 +32,22 @@ export const withKey = (label: string, ...keys: (string | undefined)[]) => {
 /** Global shortcuts by command name ('' when not set), from chrome.commands. */
 export type CommandKeys = Record<string, string>;
 
+/** Space with no modifier keys. */
+export const isPlainSpace = (e: Pick<KeyboardEvent, 'code' | 'altKey' | 'shiftKey' | 'ctrlKey' | 'metaKey'>) =>
+  e.code === 'Space' && !e.altKey && !e.shiftKey && !e.ctrlKey && !e.metaKey;
+
+/**
+ * Whether Space already does something where it was pressed, so pausing must leave it alone. Keys go to
+ * the focused element: anything focused (a text field, button, checkbox, video, a page's own widget or
+ * Spokify's player) keeps Space. Only with nothing focused (the event targets the page itself) does
+ * Space pause, and not on pages that are being edited.
+ */
+export function spaceIsTaken(e: { target: EventTarget | null }, doc: Document = document): boolean {
+  const t = e.target;
+  if (t !== doc.body && t !== doc.documentElement && t !== doc) return true;
+  return !!doc.body?.isContentEditable || doc.designMode === 'on';
+}
+
 export function pageKeyAction(e: Pick<KeyboardEvent, 'code' | 'altKey' | 'shiftKey' | 'ctrlKey' | 'metaKey'>): PageKeyAction | null {
   if (!e.altKey || !e.shiftKey || e.ctrlKey || e.metaKey) return null;
   return PAGE_KEYS.find((k) => k.codes.includes(e.code))?.action ?? null;

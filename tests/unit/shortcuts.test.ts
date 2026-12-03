@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { stepSpeed } from '../../src/shared/settings';
-import { pageKeyAction, pageKeyText, withKey } from '../../src/shared/shortcuts';
+import { isPlainSpace, pageKeyAction, pageKeyText, spaceIsTaken, withKey } from '../../src/shared/shortcuts';
 
 describe('stepSpeed', () => {
   it('moves one step up or down', () => {
@@ -32,6 +32,32 @@ describe('pageKeyText', () => {
   it('joins a label with its keys, or leaves it alone without one', () => {
     expect(withKey('Stop', 'Alt+Shift+S')).toBe('Stop (Alt+Shift+S)');
     expect(withKey('Stop', '', undefined)).toBe('Stop');
+  });
+});
+
+describe('Space to pause', () => {
+  const body = { isContentEditable: false };
+  const html = {};
+  const doc = (over: object = {}) => ({ body, documentElement: html, designMode: 'off', ...over }) as unknown as Document;
+  const space = (mods: Partial<KeyboardEvent> = {}) => ({ code: 'Space', altKey: false, shiftKey: false, ctrlKey: false, metaKey: false, ...mods });
+
+  it('is plain Space only', () => {
+    expect(isPlainSpace(space())).toBe(true);
+    expect(isPlainSpace(space({ shiftKey: true }))).toBe(false); // Shift+Space scrolls up
+    expect(isPlainSpace(space({ ctrlKey: true }))).toBe(false);
+    expect(isPlainSpace({ ...space(), code: 'KeyP' })).toBe(false);
+  });
+  it('pauses only when nothing on the page has focus', () => {
+    expect(spaceIsTaken({ target: body as any }, doc())).toBe(false);
+    expect(spaceIsTaken({ target: html as any }, doc())).toBe(false);
+    expect(spaceIsTaken({ target: { tagName: 'INPUT' } as any }, doc())).toBe(true);
+    expect(spaceIsTaken({ target: { tagName: 'BUTTON' } as any }, doc())).toBe(true);
+    expect(spaceIsTaken({ target: { tagName: 'VIDEO' } as any }, doc())).toBe(true);
+  });
+  it('leaves pages being edited alone', () => {
+    expect(spaceIsTaken({ target: body as any }, doc({ designMode: 'on' }))).toBe(true);
+    const editable = { isContentEditable: true };
+    expect(spaceIsTaken({ target: editable as any }, doc({ body: editable }))).toBe(true);
   });
 });
 

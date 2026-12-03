@@ -181,7 +181,7 @@ export class Player {
     if (!this.root) return;
     const titles: Record<string, string> = {
       prev: withKey('Previous sentence', keys['prev-sentence']),
-      toggle: withKey('Pause / resume', keys['toggle-pause']),
+      toggle: withKey('Pause / resume', keys['toggle-pause'], keys.space),
       next: withKey('Next sentence', keys['next-sentence']),
       locate: withKey("Jump to what's being read", pageKeyText('locate')),
       speed: withKey('Speed: click to change', `faster ${keys['speed-up'] || pageKeyText('faster')}`, `slower ${keys['speed-down'] || pageKeyText('slower')}`),

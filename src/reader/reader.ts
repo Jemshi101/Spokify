@@ -11,7 +11,7 @@ import { PIPER_VOICES, SUPERTONIC_VOICES, VOICES, loadSettings, onSettingsChange
 import { sortedSystemVoices, voiceLabel } from '../host/voices';
 import type { SpeechSegment, TabEvent } from '../shared/messages';
 import { loadPosition, savePosition, clearPosition } from './positions';
-import { pageKeyAction } from '../shared/shortcuts';
+import { isPlainSpace, pageKeyAction, spaceIsTaken } from '../shared/shortcuts';
 
 export interface ReaderOptions {
   /** Finds what to read. `fromEl` = start at this element (Alt+click). */
@@ -101,12 +101,24 @@ export function createReader(opts: ReaderOptions) {
     onPlay: (sid) => jumpTo(sid),
     onPreview: (range) => highlight('tts-hover', range),
   });
+  let spacePause = false;
+  // The player's tooltips: the browser's shortcuts, plus Space when it pauses.
+  let commandKeys: Record<string, string> = {};
+  const showKeys = (keys = commandKeys) => {
+    commandKeys = keys;
+    player.setShortcuts({ ...keys, space: spacePause ? 'Space' : '' });
+  };
   loadSettings().then((s) => {
+    spacePause = s.spacePause;
     player.setSpeed(s.speed);
     selectionButton.enabled = s.selectionButton;
     hoverPlay.enabled = s.hoverPlay;
   });
   onSettingsChanged((s) => {
+    if (spacePause !== s.spacePause) {
+      spacePause = s.spacePause;
+      showKeys();
+    }
     player.setSpeed(s.speed);
     selectionButton.enabled = s.selectionButton;
     if (!s.selectionButton) selectionButton.hide();
@@ -145,7 +157,7 @@ export function createReader(opts: ReaderOptions) {
       if (saved && saved.total === sentences.length && saved.sid > 0 && saved.sid < sentences.length - 1) startAt = saved.sid;
     }
     segments = sentences.map(toSegment);
-    send({ type: 'shortcuts' }).then((keys) => keys && player.setShortcuts(keys)).catch(() => {});
+    send({ type: 'shortcuts' }).then((keys) => keys && showKeys(keys)).catch(() => {});
     hoverPlay.active = true;
     hoverPlay.currentSid = -1;
     player.status('Starting…');
@@ -569,6 +581,19 @@ export function createReader(opts: ReaderOptions) {
   addEventListener('keydown', (e) => {
     if (['PageDown', 'PageUp', 'ArrowDown', 'ArrowUp', 'Home', 'End', ' '].includes(e.key)) userScrolledAt = Date.now();
   });
+
+  // Space pauses and resumes while the page is being read, if turned on in the settings. Runs before the
+  // page's own handlers (capture on window) and only outside anything Space already does something in.
+  addEventListener(
+    'keydown',
+    (e) => {
+      if (!spacePause || !hoverPlay.active || !isPlainSpace(e) || spaceIsTaken(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) send({ type: 'host', payload: { type: 'toggle' } });
+    },
+    true,
+  );
 
   // Alt+Shift keys on the page while it's being read (src/shared/shortcuts.ts).
   addEventListener(

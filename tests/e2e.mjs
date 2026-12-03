@@ -441,6 +441,24 @@ try {
   await pageKey('Minus');
   await pageKey('Minus');
   const slower = await waitFor(async () => (await speedNow()) === 1.75, 3000);
+
+  // Space pauses and resumes only once it's turned on in the settings.
+  const setSpace = (on) => ext.evaluate(async (v) => {
+    const { settings } = await chrome.storage.sync.get('settings');
+    await chrome.storage.sync.set({ settings: { ...settings, spacePause: v } });
+  }, on);
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.press('Space');
+  await sleep(800);
+  const offStill = !(await status()).paused;
+  await setSpace(true);
+  await sleep(300);
+  await page.keyboard.press('Space');
+  const spacePaused = await waitFor(async () => (await status()).paused, 5000);
+  await page.keyboard.press('Space');
+  const spaceResumed = await waitFor(async () => { const s = await status(); return s.active && !s.paused; }, 5000);
+  await setSpace(false);
+  check('Space pauses and resumes once turned on (and is left alone when off)', offStill && !!spacePaused && !!spaceResumed, JSON.stringify({ offStill, spacePaused, spaceResumed }));
   await pageKey('KeyS');
   const keyStopped = await waitFor(async () => !(await status()).active, 5000);
   check('Alt+Shift keys on the page change the speed and stop reading', !!faster && !!slower && !!keyStopped, JSON.stringify({ faster, slower, keyStopped, speed: await speedNow() }));
@@ -825,7 +843,7 @@ try {
     const pageKeys = await opt.$$eval('#pageKeyList tr', (rows) => rows.length);
     await opt.select('#summaryLength', 'short');
     const saved = await waitFor(async () => (await ext.evaluate(() => chrome.storage.sync.get('settings'))).settings?.summaryLength === 'short', 5000);
-    check('settings page shows the AI status and shortcuts, and saves changes', !!ai && shortcuts >= 11 && pageKeys === 4 && !!saved,
+    check('settings page shows the AI status and shortcuts, and saves changes', !!ai && shortcuts >= 11 && pageKeys === 5 && !!saved,
       `${shortcuts} shortcuts, ${pageKeys} page keys, AI: "${ai?.slice(0, 50)}…"`);
     await opt.close();
 

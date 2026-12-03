@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.1
+
+- **Space to pause and resume** (Settings → Reading, off by default): while a page is being read, Space pauses and resumes instead of scrolling. It only does so when nothing on the page has focus, so Space still types in text fields and presses buttons, checkboxes and video controls. **Alt+Shift+P** works as before. The pause tooltip in the player shows Space when it's on.
+
 ## 0.14.0
 
 - **More keyboard shortcuts**: stop, read the page from the beginning, faster, slower and save as audio can now have keys, set at `chrome://extensions/shortcuts` (or Settings → **Change shortcuts**). The browser lets an extension set only four keys by default; those stay Alt+Shift+R, P, `.` and `,`.

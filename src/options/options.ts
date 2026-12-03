@@ -76,12 +76,26 @@ async function shortcuts() {
     $('shortcutList').appendChild(row);
   }
   $('changeShortcuts').onclick = () => chrome.tabs.create({ url: 'chrome://extensions/shortcuts' });
-  $('pageKeyList').innerHTML = '';
-  for (const k of PAGE_KEYS) {
-    const row = $('pageKeyList').appendChild(document.createElement('tr'));
-    row.appendChild(document.createElement('td')).textContent = k.label;
-    row.appendChild(document.createElement('td')).appendChild(document.createElement('kbd')).textContent = pageKeyText(k.action);
-  }
+  const pageKeys = (spacePause: boolean) => {
+    $('pageKeyList').innerHTML = '';
+    const add = (label: string, key: string, note = '') => {
+      const row = $('pageKeyList').appendChild(document.createElement('tr'));
+      row.appendChild(document.createElement('td')).textContent = label;
+      const cell = row.appendChild(document.createElement('td'));
+      cell.appendChild(document.createElement('kbd')).textContent = key;
+      if (note) cell.append(` ${note}`);
+    };
+    add('Pause / resume', 'Space', spacePause ? '' : '(off: turn it on under Reading)');
+    for (const k of PAGE_KEYS) add(k.label, pageKeyText(k.action));
+  };
+  // The Space setting lives under Reading; the list here follows it.
+  const space = $<HTMLInputElement>('spaceKey');
+  space.checked = (await loadSettings()).spacePause;
+  pageKeys(space.checked);
+  space.onchange = () => {
+    saveSettings({ spacePause: space.checked });
+    pageKeys(space.checked);
+  };
 }
 
 async function storage() {

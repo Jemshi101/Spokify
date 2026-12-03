@@ -19,6 +19,8 @@ export interface Settings {
   selectionButton: boolean;
   /** While reading, show a play button next to the hovered sentence to continue from there. */
   hoverPlay: boolean;
+  /** While a page is being read, Space pauses and resumes (instead of scrolling) outside text fields and controls. */
+  spacePause: boolean;
   /** speechSynthesis voiceURI for lite mode ('' = browser default English voice). */
   systemVoice: string;
   speed: number;
@@ -41,6 +43,7 @@ export const DEFAULT_SETTINGS: Settings = {
   supertonicVoice: DEFAULT_SUPERTONIC_VOICE,
   selectionButton: true,
   hoverPlay: true,
+  spacePause: false,
   systemVoice: '',
   speed: 1,
   summaryType: 'key-points',
