@@ -7,10 +7,11 @@ import { openAudioDialog } from './audioDialog';
 import { STARTING_MESSAGE, browserAi, downloadModel, stateMessage, summarize, summaryState } from '../shared/summarize';
 import { SelectionButton } from './selectionButton';
 import { HoverPlay } from './hoverPlay';
-import { PIPER_VOICES, SUPERTONIC_VOICES, VOICES, loadSettings, onSettingsChanged, saveSettings } from '../shared/settings';
+import { PIPER_VOICES, SUPERTONIC_VOICES, VOICES, loadSettings, onSettingsChanged, saveSettings, stepSpeed } from '../shared/settings';
 import { sortedSystemVoices, voiceLabel } from '../host/voices';
 import type { SpeechSegment, TabEvent } from '../shared/messages';
 import { loadPosition, savePosition, clearPosition } from './positions';
+import { pageKeyAction } from '../shared/shortcuts';
 
 export interface ReaderOptions {
   /** Finds what to read. `fromEl` = start at this element (Alt+click). */
@@ -22,7 +23,10 @@ export interface ReaderOptions {
 }
 
 /** 'auto' (the keyboard shortcut): the selection if there is one, else the page. */
-type ExtractCmd = { type: 'extract' | 'summarize' | 'collect'; mode: 'page' | 'selection' | 'auto' } | { type: 'audioPanel'; job: string };
+type ExtractCmd =
+  | { type: 'extract' | 'summarize' | 'collect'; mode: 'page' | 'selection' | 'auto' }
+  | { type: 'extract'; mode: 'restart' }
+  | { type: 'audioPanel'; job: string };
 
 const hasSelection = () => (getSelection()?.toString().trim().length ?? 0) >= 3;
 
@@ -37,20 +41,22 @@ export function createReader(opts: ReaderOptions) {
   let userScrolledAt = 0;
 
   const send = (msg: object) => chrome.runtime.sendMessage({ target: 'sw', ...msg });
+  const stopReading = () => {
+    moreToken++; // cancels waiting for more text after the end
+    send({ type: 'host', payload: { type: 'stop' } });
+  };
+  const locate = () => {
+    userScrolledAt = 0; // resume auto-scroll
+    const range = current && sentences[current.sid]?.range;
+    if (range) bringIntoView(range);
+    player.setLocate(false);
+  };
   const player = new Player({
-    onAction: (a) => {
-      if (a === 'stop') moreToken++; // cancels waiting for more text after the end
-      send({ type: 'host', payload: { type: a } });
-    },
+    onAction: (a) => (a === 'stop' ? stopReading() : send({ type: 'host', payload: { type: a } })),
     onSpeed: (speed) => saveSettings({ speed }),
     onSeek: (sid) => jumpTo(sid),
     sentenceText: (sid) => sentences[sid]?.text,
-    onLocate: () => {
-      userScrolledAt = 0; // resume auto-scroll
-      const range = current && sentences[current.sid]?.range;
-      if (range) bringIntoView(range);
-      player.setLocate(false);
-    },
+    onLocate: locate,
     voiceMenu: async () => {
       // Offer the voices of whatever is speaking: Lite (system voices) or the natural voices.
       const [st, s] = await Promise.all([send({ type: 'host', payload: { type: 'status' } }).catch(() => null), loadSettings()]);
@@ -139,6 +145,7 @@ export function createReader(opts: ReaderOptions) {
       if (saved && saved.total === sentences.length && saved.sid > 0 && saved.sid < sentences.length - 1) startAt = saved.sid;
     }
     segments = sentences.map(toSegment);
+    send({ type: 'shortcuts' }).then((keys) => keys && player.setShortcuts(keys)).catch(() => {});
     hoverPlay.active = true;
     hoverPlay.currentSid = -1;
     player.status('Starting…');
@@ -461,6 +468,15 @@ export function createReader(opts: ReaderOptions) {
   function handle(msg: TabEvent | ExtractCmd, respond: (r: unknown) => void): boolean | void {
     switch (msg.type) {
       case 'extract': {
+        if (msg.mode === 'restart') {
+          // The page from its first sentence, forgetting where reading last stopped.
+          selectionButton.hide();
+          const key = opts.positionKey();
+          (key ? clearPosition(key) : Promise.resolve())
+            .then(() => start(opts.extract('page'), true))
+            .then(respond);
+          return true;
+        }
         const mode = msg.mode === 'auto' ? (hasSelection() ? 'selection' : 'page') : msg.mode;
         selectionButton.hide();
         start(opts.extract(mode), mode === 'page', mode === 'page').then(respond);
@@ -553,6 +569,25 @@ export function createReader(opts: ReaderOptions) {
   addEventListener('keydown', (e) => {
     if (['PageDown', 'PageUp', 'ArrowDown', 'ArrowUp', 'Home', 'End', ' '].includes(e.key)) userScrolledAt = Date.now();
   });
+
+  // Alt+Shift keys on the page while it's being read (src/shared/shortcuts.ts).
+  addEventListener(
+    'keydown',
+    (e) => {
+      const action = hoverPlay.active ? pageKeyAction(e) : null;
+      if (!action) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (action === 'stop') stopReading();
+      else if (action === 'locate') locate();
+      else {
+        const speed = stepSpeed(player.currentSpeed, action === 'faster' ? 1 : -1);
+        player.setSpeed(speed);
+        saveSettings({ speed });
+      }
+    },
+    true,
+  );
 
   return {
     start: (mode: 'page' | 'selection') => start(opts.extract(mode), mode === 'page', mode === 'page'),

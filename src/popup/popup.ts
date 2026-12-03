@@ -1,5 +1,6 @@
 import { PIPER_VOICES, SUPERTONIC_VOICES } from '../shared/settings';
 import type { HostStatus, UiEvent } from '../shared/messages';
+import { pageKeyText, withKey } from '../shared/shortcuts';
 import { $, bindVoiceControls } from './voiceControls';
 
 const sw = (msg: object) => chrome.runtime.sendMessage({ target: 'sw', ...msg });
@@ -61,6 +62,19 @@ async function init() {
   $('settings').onclick = () => chrome.runtime.openOptionsPage();
   $('saved').onclick = () => sw({ type: 'openSettings', section: 'saved' }).then(() => window.close());
   $('diag').onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL('diag.html') });
+
+  // Each button's tooltip shows its shortcut, as set now in the browser.
+  const keys: Record<string, string> = Object.fromEntries((await chrome.commands.getAll()).map((c) => [c.name ?? '', c.shortcut ?? '']));
+  const tips: [string, string, string | undefined][] = [
+    ['readPage', 'Read the page (or the selected text)', keys['read-page']],
+    ['summarize', "Summarize this page (or the selected text) with the browser's built-in AI", keys['summarize-page']],
+    ['saveAudio', 'Save this page (or the selected text) as an audio file to listen to later', keys['save-audio']],
+    ['prev', 'Previous sentence', keys['prev-sentence']],
+    ['toggle', 'Pause / resume', keys['toggle-pause']],
+    ['next', 'Next sentence', keys['next-sentence']],
+    ['stop', 'Stop', keys['stop-reading'] || pageKeyText('stop')],
+  ];
+  for (const [id, label, key] of tips) $(id).title = withKey(label, key);
 
   renderStatus(await host('status'));
   sw({ type: 'host', payload: { type: 'warmup' } }); // start loading the model while the user decides

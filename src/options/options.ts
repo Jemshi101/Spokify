@@ -3,6 +3,7 @@ import { loadSettings, saveSettings, type SummaryLength, type SummaryType } from
 import { STARTING_MESSAGE, browserAi, downloadModel, stateMessage, summaryState } from '../shared/summarize';
 import { MAX_PRONUNCIATIONS, cleanPronunciations, type Pronunciation } from '../shared/pronounce';
 import { clock, deleteAudio, downloadAudio, getAudio, listAudio, sizeLabel } from '../shared/library';
+import { PAGE_KEYS, pageKeyText } from '../shared/shortcuts';
 import { $, bindVoiceControls } from '../popup/voiceControls';
 
 const sw = (msg: object) => chrome.runtime.sendMessage({ target: 'sw', ...msg });
@@ -58,7 +59,10 @@ async function summaries() {
 }
 
 async function shortcuts() {
-  const ORDER = ['_execute_action', 'read-page', 'toggle-pause', 'next-sentence', 'prev-sentence', 'summarize-page'];
+  const ORDER = [
+    '_execute_action', 'read-page', 'toggle-pause', 'next-sentence', 'prev-sentence', 'stop-reading', 'restart-reading',
+    'speed-up', 'speed-down', 'save-audio', 'summarize-page',
+  ];
   const rank = (n?: string) => (ORDER.indexOf(n ?? '') + ORDER.length + 1) % (ORDER.length + 1);
   const cmds = (await chrome.commands.getAll()).sort((a, b) => rank(a.name) - rank(b.name));
   const names: Record<string, string> = { _execute_action: 'Open the Spokify popup' };
@@ -72,6 +76,12 @@ async function shortcuts() {
     $('shortcutList').appendChild(row);
   }
   $('changeShortcuts').onclick = () => chrome.tabs.create({ url: 'chrome://extensions/shortcuts' });
+  $('pageKeyList').innerHTML = '';
+  for (const k of PAGE_KEYS) {
+    const row = $('pageKeyList').appendChild(document.createElement('tr'));
+    row.appendChild(document.createElement('td')).textContent = k.label;
+    row.appendChild(document.createElement('td')).appendChild(document.createElement('kbd')).textContent = pageKeyText(k.action);
+  }
 }
 
 async function storage() {

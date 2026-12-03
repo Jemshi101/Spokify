@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.0
+
+- **More keyboard shortcuts**: stop, read the page from the beginning, faster, slower and save as audio can now have keys, set at `chrome://extensions/shortcuts` (or Settings → **Change shortcuts**). The browser lets an extension set only four keys by default; those stay Alt+Shift+R, P, `.` and `,`.
+- **Keys on a page being read**, with no setup: **Alt+Shift+S** stop, **Alt+Shift+=** faster, **Alt+Shift+-** slower (the numpad + and − work too), **Alt+Shift+J** jump to the sentence being read. They work the same on Windows, Linux and macOS (Option+Shift on a Mac) and on any keyboard layout.
+- **Shortcuts in tooltips**: hovering a button in the player or the popup shows its shortcut, as set in your browser (⌥⇧ on a Mac, Alt+Shift elsewhere). The settings page lists both kinds.
+
 ## 0.13.1
 
 - **Saving audio works on Windows**: it stopped with "This specific encoder configuration (mp4a.40.2, 64000 bps…) is not supported". Windows' AAC encoder only takes a few bitrates, so Spokify now checks which one the encoder accepts before it starts: 64 kbps, else 96 kbps (Windows, about 0.7 MB per minute), else Opus in a `.webm`.

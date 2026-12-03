@@ -1,6 +1,7 @@
 // Floating in-page player, isolated from page CSS by a closed shadow root.
 import { SPEED_STEPS } from '../shared/settings';
 import type { PlayerAction } from '../shared/messages';
+import { pageKeyText, withKey, type CommandKeys } from '../shared/shortcuts';
 
 export interface VoiceMenu {
   options: { value: string; label: string }[];
@@ -107,14 +108,14 @@ export class Player {
       <div class="menu" role="dialog" aria-label="Voice" hidden><b></b><select size="8" aria-label="Voice"></select></div>
       <div class="p" role="toolbar" aria-label="Read aloud">
         <div class="controls">
-          <button data-a="prev" title="Previous sentence (Alt+Shift+,)">${svg(ICONS.prev)}</button>
-          <button data-a="toggle" class="toggle" title="Pause / resume (Alt+Shift+P)">${svg(ICONS.pause)}</button>
-          <button data-a="next" title="Next sentence (Alt+Shift+.)">${svg(ICONS.next)}</button>
+          <button data-a="prev" aria-label="Previous sentence">${svg(ICONS.prev)}</button>
+          <button data-a="toggle" class="toggle">${svg(ICONS.pause)}</button>
+          <button data-a="next" aria-label="Next sentence">${svg(ICONS.next)}</button>
           <span class="gap"></span>
-          <button data-a="locate" class="locate" title="Jump to what's being read" aria-label="Jump to what's being read" hidden>${svg(ICONS.locate)}</button>
+          <button data-a="locate" class="locate" aria-label="Jump to what's being read" hidden>${svg(ICONS.locate)}</button>
           <button data-a="voice" title="Voice" aria-label="Voice" aria-haspopup="dialog">${svg(ICONS.voice)}</button>
-          <button data-a="speed" class="speed" title="Speed"></button>
-          <button data-a="stop" title="Stop">${svg(ICONS.stop)}</button>
+          <button data-a="speed" class="speed" aria-label="Speed"></button>
+          <button data-a="stop" aria-label="Stop">${svg(ICONS.stop)}</button>
         </div>
         <div class="row">
           <span class="status"></span><button class="offer" data-a="offer" hidden></button>
@@ -166,7 +167,31 @@ export class Player {
     this.bindSeek();
     document.documentElement.appendChild(host);
     this.host = host;
+    this.root = root;
     this.setSpeed(this.speed);
+    this.setShortcuts(this.keys);
+  }
+
+  private root: ShadowRoot | null = null;
+  private keys: CommandKeys = {};
+
+  /** Puts each button's shortcuts in its tooltip: the global ones as set now, then the keys on the page. */
+  setShortcuts(keys: CommandKeys) {
+    this.keys = keys;
+    if (!this.root) return;
+    const titles: Record<string, string> = {
+      prev: withKey('Previous sentence', keys['prev-sentence']),
+      toggle: withKey('Pause / resume', keys['toggle-pause']),
+      next: withKey('Next sentence', keys['next-sentence']),
+      locate: withKey("Jump to what's being read", pageKeyText('locate')),
+      speed: withKey('Speed: click to change', `faster ${keys['speed-up'] || pageKeyText('faster')}`, `slower ${keys['speed-down'] || pageKeyText('slower')}`),
+      stop: withKey('Stop', keys['stop-reading'] || pageKeyText('stop')),
+    };
+    for (const [a, title] of Object.entries(titles)) this.root.querySelector<HTMLElement>(`[data-a="${a}"]`)!.title = title;
+  }
+
+  get currentSpeed() {
+    return this.speed;
   }
 
   /** The sentence under pointer position `x` on the seek bar. */

@@ -46,7 +46,10 @@ The store zip is `dist/` without the manifest `key` (the Chrome Web Store reject
 - Popup **Read page** / **Read selection**, right-click menu, or **Alt+Shift+R** (reads the selection if there is one)
 - Select text: a **Read** button appears next to it
 - **Alt+click** any paragraph to start reading from there, or, while reading, hover a sentence and click the play button next to it
-- **Alt+Shift+P** pause/resume · **Alt+Shift+.** / **Alt+Shift+,** next/previous sentence
+- **Alt+Shift+P** pause/resume · **Alt+Shift+.** / **Alt+Shift+,** next/previous sentence (Option+Shift on a Mac; these work anywhere in the browser)
+- Stop, read from the beginning, faster, slower and save as audio can get keys of their own at `chrome://extensions/shortcuts` (the browser allows an extension only four default keys)
+- On the page being read, with no setup: **Alt+Shift+S** stop · **Alt+Shift+=** / **Alt+Shift+-** faster/slower (numpad + / − too) · **Alt+Shift+J** jump to the sentence being read. Matched by physical key, so any keyboard layout works on Windows, Linux and macOS
+- Hover a player or popup button to see its shortcut
 - Floating player: previous / play-pause / next, jump to highlight (when it is off-screen), voice, speed (click to cycle), stop; media keys work too
 - PDFs: press Read on a PDF tab, or right-click a PDF link → **Read PDF aloud** (opens the built-in viewer)
 - Google Docs: press Read on a Docs tab; the document opens in Spokify's Docs reader in a new tab (Docs draws on a canvas, so it is read from its export with your Google sign-in)

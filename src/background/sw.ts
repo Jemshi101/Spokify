@@ -1,5 +1,5 @@
 // Service worker: starts the audio host, relays messages, owns menus, shortcuts and tab lifecycle.
-import { loadSettings } from '../shared/settings';
+import { loadSettings, saveSettings, stepSpeed } from '../shared/settings';
 import { parseDocUrl } from '../docs/gdoc';
 import type { HostCommand, SpeechSegment } from '../shared/messages';
 
@@ -201,6 +201,10 @@ const handlers: Record<string, (msg: any, sender: chrome.runtime.MessageSender) 
     }
     deliverToTab(msg.tabId, msg.payload);
   },
+  // The player's tooltips: the global shortcuts as set now (content scripts can't read chrome.commands).
+  async shortcuts() {
+    return Object.fromEntries((await chrome.commands.getAll()).map((c) => [c.name ?? '', c.shortcut ?? '']));
+  },
   // Player controls and diagnostics: pass through to the host.
   async host(msg) {
     const cmd = msg.payload as HostCommand;
@@ -268,6 +272,13 @@ chrome.commands.onCommand.addListener((command) => {
   if (command === 'toggle-pause') run(toHostIfRunning({ type: 'toggle' }));
   if (command === 'next-sentence') run(toHostIfRunning({ type: 'next' }));
   if (command === 'prev-sentence') run(toHostIfRunning({ type: 'prev' }));
+  if (command === 'stop-reading') run(toHostIfRunning({ type: 'stop' }));
+  if (command === 'restart-reading') run(handlers.extract({ mode: 'restart' }, {}));
+  if (command === 'save-audio') run(handlers.saveAudio({ mode: 'auto' }, {}));
+  // Speed is a setting: saving it reaches the audio host (storage.onChanged) and every open player.
+  if (command === 'speed-up' || command === 'speed-down') {
+    run(loadSettings().then((s) => saveSettings({ speed: stepSpeed(s.speed, command === 'speed-up' ? 1 : -1) })));
+  }
 });
 
 chrome.runtime.onInstalled.addListener((details) => {

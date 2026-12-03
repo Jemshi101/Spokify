@@ -135,6 +135,12 @@ export function clampSpeed(speed: number): number {
   return Math.min(MAX_SPEED, Math.max(MIN_SPEED, Math.round(speed * 100) / 100));
 }
 
+/** The next speed step up (dir 1) or down (-1) from `speed`, for the faster/slower shortcuts; stops at the ends. */
+export function stepSpeed(speed: number, dir: 1 | -1): number {
+  const next = dir > 0 ? SPEED_STEPS.find((s) => s > speed + 0.01) : [...SPEED_STEPS].reverse().find((s) => s < speed - 0.01);
+  return next ?? (dir > 0 ? SPEED_STEPS[SPEED_STEPS.length - 1] : SPEED_STEPS[0]);
+}
+
 /** Splits the user's speed into the part Kokoro renders and the remaining playback rate. */
 export function splitSpeed(speed: number): { modelSpeed: number; rate: number } {
   const modelSpeed = Math.min(speed, MAX_MODEL_SPEED);

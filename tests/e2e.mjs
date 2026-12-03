@@ -383,6 +383,21 @@ try {
     const nowAt = jumped && (await waitFor(async () => { const x = await state(); return x.sid === jumped.startAt && x; }, 10000));
     check('hovering a sentence while reading shows a play button that continues from there',
       !!play && jumped?.startAt > 0 && paraText.includes(jumped.text.slice(0, 30)) && !!nowAt, JSON.stringify({ play: !!play, jumped }));
+
+    // The player's buttons show their shortcuts on hover.
+    const titleOf = async (a) => {
+      const id = await inShadow(`button[data-a="${a}"]`);
+      const attrs = id ? (await cdp.send('DOM.getAttributes', { nodeId: id })).attributes : [];
+      return attrs[attrs.indexOf('title') + 1] ?? '';
+    };
+    // The global keys come from the browser (a profile may have none set); stop always has its page key.
+    const keys = Object.fromEntries((await ext.evaluate(() => chrome.commands.getAll())).map((c) => [c.name, c.shortcut]));
+    const tipsNow = async () => ({ next: await titleOf('next'), stop: await titleOf('stop'), speed: await titleOf('speed') });
+    const tips = await waitFor(async () => { const t = await tipsNow(); return /\(.+\)/.test(t.stop) && t; }, 5000);
+    const nextOk = keys['next-sentence'] ? tips?.next === `Next sentence (${keys['next-sentence']})` : tips?.next === 'Next sentence';
+    check('player buttons show their shortcuts on hover',
+      !!tips && nextOk && /^Stop \((⌥⇧|Alt\+Shift\+)S\)$/.test(tips.stop) && /faster .+, slower .+\)$/.test(tips.speed),
+      JSON.stringify({ tips: tips || (await tipsNow()), next: keys['next-sentence'] ?? null }));
     await call({ type: 'host', payload: { type: 'stop' } });
     await page.mouse.move(1, 1);
     await setSettings({ engine, voice: 'af_heart', speed: 2.5 });
@@ -408,6 +423,27 @@ try {
   const resumed = await call({ type: 'extract', mode: 'page', tabId });
   const firstSid = (await waitFor(async () => { const x = await state(); return x.sentence && x; }))?.sid;
   check('resumes where reading stopped', resumed?.startAt >= 3 && firstSid >= 3, `startAt ${resumed?.startAt}, first sentence ${firstSid + 1}`);
+
+  // --- the "read from the beginning" shortcut, then the keys on a page being read
+  const restarted = await call({ type: 'extract', mode: 'restart', tabId });
+  await waitFor(async () => (await state()).sentence);
+  check('the restart shortcut reads the page from the beginning', restarted?.ok && restarted.startAt === 0, JSON.stringify(restarted));
+  const pageKey = async (code) => {
+    await page.keyboard.down('Alt');
+    await page.keyboard.down('Shift');
+    await page.keyboard.press(code);
+    await page.keyboard.up('Shift');
+    await page.keyboard.up('Alt');
+  };
+  const speedNow = async () => (await ext.evaluate(() => chrome.storage.sync.get('settings'))).settings?.speed;
+  await pageKey('Equal');
+  const faster = await waitFor(async () => (await speedNow()) === 2.5, 3000);
+  await pageKey('Minus');
+  await pageKey('Minus');
+  const slower = await waitFor(async () => (await speedNow()) === 1.75, 3000);
+  await pageKey('KeyS');
+  const keyStopped = await waitFor(async () => !(await status()).active, 5000);
+  check('Alt+Shift keys on the page change the speed and stop reading', !!faster && !!slower && !!keyStopped, JSON.stringify({ faster, slower, keyStopped, speed: await speedNow() }));
   await call({ type: 'host', payload: { type: 'stop' } });
 
   /** The audio host's browser speech state (to see a stuck system voice). */
@@ -786,9 +822,11 @@ try {
     await opt.goto(`chrome-extension://${extId}/options.html#summaries`);
     const ai = await waitFor(() => opt.$eval('#aiStatus', (e) => (e.dataset.state ? e.textContent : '')), 20000); // Opera waits up to 15 s for its Web AI to start
     const shortcuts = await opt.$$eval('#shortcutList tr', (rows) => rows.length);
+    const pageKeys = await opt.$$eval('#pageKeyList tr', (rows) => rows.length);
     await opt.select('#summaryLength', 'short');
     const saved = await waitFor(async () => (await ext.evaluate(() => chrome.storage.sync.get('settings'))).settings?.summaryLength === 'short', 5000);
-    check('settings page shows the AI status and shortcuts, and saves changes', !!ai && shortcuts >= 5 && !!saved, `${shortcuts} shortcuts, AI: "${ai?.slice(0, 50)}…"`);
+    check('settings page shows the AI status and shortcuts, and saves changes', !!ai && shortcuts >= 11 && pageKeys === 4 && !!saved,
+      `${shortcuts} shortcuts, ${pageKeys} page keys, AI: "${ai?.slice(0, 50)}…"`);
     await opt.close();
 
     // Opened from the right-click menu with the selected word: type how to say it, Add.
