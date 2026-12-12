@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.6
+
+- **The welcome page tells Windows users how to give Kokoro the fast GPU**: on Windows the browser ignores Spokify's request for the high-performance GPU, and WebGPU gets the GPU the browser runs on, usually the integrated one. In Opera this can mean no WebGPU at all. When Kokoro has no GPU, was too slow, or runs on Intel graphics, the welcome page now says to set the browser to **High performance** in Windows Settings → System → Display → Graphics and restart it. On an RTX 3050 laptop this took Kokoro from 0.79× to 8.7× real time.
+
 ## 0.14.5
 
 - **Changing the voice while reading works when Auto has switched engines**: the popup and settings page guessed which voices applied from the computer's speed results, so when Auto had moved to Supertonic, Piper or Lite voices mid-read, they could show the Kokoro list. Picking a voice there changed a setting the speaking engine doesn't use, and nothing changed. While reading, they now show the voices of the engine that is actually speaking, with a note when that isn't the one chosen. (The player's own voice menu already did this.)

@@ -12,7 +12,11 @@ function note(id: string, text: string, kind: '' | 'ok' | 'warn' = '') {
   el.className = `note ${kind}`;
 }
 
-const hasWebGPU = async () => !!(await requestGpu());
+// On Windows the browser ignores the high-performance request and WebGPU gets the GPU the browser itself
+// runs on, usually the integrated one. Only Windows' own setting moves the browser to the NVIDIA/AMD card.
+const isWindows = /Windows/.test(navigator.userAgent);
+const HIGH_PERFORMANCE_TIP =
+  ' If this computer has an NVIDIA or AMD graphics card as well, set your browser to High performance in Windows Settings → System → Display → Graphics, then restart the browser: Kokoro can then use that card, which is much faster.';
 
 type Family = 'kokoro' | 'supertonic' | 'piper' | 'system';
 
@@ -40,9 +44,12 @@ async function fillVoices(family: Family) {
 }
 
 async function init() {
-  const gpu = await hasWebGPU();
+  const adapter = await requestGpu();
+  const gpu = !!adapter;
   const s = await loadSettings();
   const { gpuSlow } = (await chrome.storage.local.get('gpuSlow')) as { gpuSlow?: { realtime: number } | null };
+  // Tip on Windows when Kokoro has no GPU, was too slow, or runs on Intel graphics (most often the integrated GPU).
+  const tip = isWindows && !['system', 'supertonic', 'piper'].includes(s.engine) && (!gpu || !!gpuSlow || adapter?.info?.vendor === 'intel') ? HIGH_PERFORMANCE_TIP : '';
   const family: Family =
     s.engine === 'system'
       ? 'system'
@@ -65,9 +72,9 @@ async function init() {
   } else {
     $('engineText').textContent =
       family === 'kokoro'
-        ? 'The Kokoro voice model downloads once (~330 MB) and is cached; then everything works offline. If your graphics turn out too slow for it, Spokify uses Supertonic, which runs on the processor, or the lighter Piper voices.'
+        ? 'The Kokoro voice model downloads once (~330 MB) and is cached; then everything works offline. If your graphics turn out too slow for it, Spokify uses Supertonic, which runs on the processor, or the lighter Piper voices.' + tip
         : family === 'supertonic'
-          ? `${whySupertonic}: natural voices that run on the processor. It downloads once (~263 MB) and is cached; then everything works offline. If your processor is too slow for it, Spokify uses the lighter Piper voices.${s.engine === 'supertonic' && gpu ? ' Your browser has WebGPU, so you can pick Auto or Kokoro in the toolbar popup for the Kokoro voices.' : ''}`
+          ? `${whySupertonic}: natural voices that run on the processor. It downloads once (~263 MB) and is cached; then everything works offline. If your processor is too slow for it, Spokify uses the lighter Piper voices.${s.engine === 'supertonic' && gpu ? ' Your browser has WebGPU, so you can pick Auto or Kokoro in the toolbar popup for the Kokoro voices.' : ''}${tip}`
           : 'Piper voices run on the processor. Each voice downloads once (~63 MB) and is cached; then everything works offline.';
     $('get').textContent = `Download voice (${SIZE[family]})`;
     $('download').hidden = false;
@@ -92,7 +99,7 @@ async function init() {
           $('progress').style.width = '0%';
           const next = loaded.engine === 'webgpu-fp32' ? 'supertonic' : 'piper';
           const where = loaded.engine === 'webgpu-fp32' ? 'graphics' : 'processor';
-          note('engineNote', `Your ${where} ran ${NAME[loaded.engine]} at ${loaded.realtime}× real time, too slow to keep up. Getting ${NAME[next]} (${SIZE[next as Family]}) instead…`, 'warn');
+          note('engineNote', `Your ${where} ran ${NAME[loaded.engine]} at ${loaded.realtime}× real time, too slow to keep up. Getting ${NAME[next]} (${SIZE[next as Family]}) instead…${where === 'graphics' && isWindows ? HIGH_PERFORMANCE_TIP : ''}`, 'warn');
           await fillVoices(next as Family);
         }
         return;
