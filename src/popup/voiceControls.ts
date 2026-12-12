@@ -3,6 +3,7 @@
 // speed, speedVal, selBtn, hoverBtn.
 import { ENGINES, PIPER_VOICES, SUPERTONIC_VOICES, VOICES, loadSettings, saveSettings, type EngineChoice } from '../shared/settings';
 import { sortedSystemVoices, voiceLabel } from '../host/voices';
+import { requestGpu } from '../shared/gpu';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -22,7 +23,7 @@ export async function bindVoiceControls(opts: { voicePrefix: boolean } = { voice
   $<HTMLSelectElement>('systemVoice').innerHTML =
     '<option value="">Best available English voice</option>' + sys.map((v) => `<option value="${v.voiceURI}">${voiceLabel(v)}</option>`).join('');
   $<HTMLSelectElement>('systemVoice').value = s.systemVoice;
-  const gpu = await (navigator as any).gpu?.requestAdapter().catch(() => null);
+  const gpu = await requestGpu();
   let { gpuSlow, stSlow } = (await chrome.storage.local.get(['gpuSlow', 'stSlow'])) as {
     gpuSlow?: { realtime: number } | null;
     stSlow?: { realtime: number } | null;

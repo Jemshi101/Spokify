@@ -298,9 +298,10 @@ chrome.runtime.onInstalled.addListener((details) => {
     });
   });
   if (details.reason === chrome.runtime.OnInstalledReason.INSTALL) chrome.tabs.create({ url: chrome.runtime.getURL('welcome.html') });
-  // Before 0.14.2 Kokoro could run on a laptop's integrated GPU instead of its NVIDIA/AMD one, so a
-  // "graphics too slow" result from then may be wrong: forget it, and Auto times the GPU again.
-  if (details.reason === chrome.runtime.OnInstalledReason.UPDATE && olderThan(details.previousVersion, '0.14.2')) {
+  // Before 0.14.2 Kokoro could run on a laptop's integrated GPU instead of its NVIDIA/AMD one, and before
+  // 0.14.3 the speed check also timed one-off GPU setup, so a "graphics too slow" result from then may
+  // be wrong: forget it, and Auto times the GPU again.
+  if (details.reason === chrome.runtime.OnInstalledReason.UPDATE && olderThan(details.previousVersion, '0.14.3')) {
     chrome.storage.local.remove('gpuSlow').catch(console.warn);
   }
 });

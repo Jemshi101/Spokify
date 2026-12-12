@@ -1,6 +1,7 @@
 import { PIPER_VOICES, SUPERTONIC_VOICES, VOICES, loadSettings, saveSettings } from '../shared/settings';
 import { sortedSystemVoices, voiceLabel } from '../host/voices';
 import type { UiEvent } from '../shared/messages';
+import { requestGpu } from '../shared/gpu';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const host = (payload: object) => chrome.runtime.sendMessage({ target: 'sw', type: 'host', payload });
@@ -11,13 +12,7 @@ function note(id: string, text: string, kind: '' | 'ok' | 'warn' = '') {
   el.className = `note ${kind}`;
 }
 
-async function hasWebGPU() {
-  try {
-    return !!(await (navigator as any).gpu?.requestAdapter());
-  } catch {
-    return false;
-  }
-}
+const hasWebGPU = async () => !!(await requestGpu());
 
 type Family = 'kokoro' | 'supertonic' | 'piper' | 'system';
 
@@ -47,14 +42,22 @@ async function fillVoices(family: Family) {
 async function init() {
   const gpu = await hasWebGPU();
   const s = await loadSettings();
+  const { gpuSlow } = (await chrome.storage.local.get('gpuSlow')) as { gpuSlow?: { realtime: number } | null };
   const family: Family =
     s.engine === 'system'
       ? 'system'
       : s.engine === 'piper'
         ? 'piper'
-        : s.engine === 'supertonic' || (s.engine === 'auto' && !gpu)
+        : s.engine === 'supertonic' || (s.engine === 'auto' && (!gpu || !!gpuSlow))
           ? 'supertonic'
           : 'kokoro';
+  // Why Supertonic: chosen in the settings, Kokoro measured too slow here, or no WebGPU at all.
+  const whySupertonic =
+    s.engine === 'supertonic'
+      ? 'Spokify is set to Supertonic'
+      : gpuSlow
+        ? `Your graphics ran Kokoro at ${gpuSlow.realtime}× real time, too slow to keep up, so Spokify uses Supertonic`
+        : 'This browser has no WebGPU, so Spokify uses Supertonic';
   const SIZE: Record<Family, string> = { kokoro: '~330 MB', supertonic: '~263 MB', piper: '~63 MB', system: '' };
 
   if (family === 'system') {
@@ -64,7 +67,7 @@ async function init() {
       family === 'kokoro'
         ? 'The Kokoro voice model downloads once (~330 MB) and is cached; then everything works offline. If your graphics turn out too slow for it, Spokify uses Supertonic, which runs on the processor, or the lighter Piper voices.'
         : family === 'supertonic'
-          ? "This browser has no WebGPU, so Spokify uses Supertonic: natural voices that run on the processor. It downloads once (~263 MB) and is cached; then everything works offline. If your processor is too slow for it, Spokify uses the lighter Piper voices."
+          ? `${whySupertonic}: natural voices that run on the processor. It downloads once (~263 MB) and is cached; then everything works offline. If your processor is too slow for it, Spokify uses the lighter Piper voices.${s.engine === 'supertonic' && gpu ? ' Your browser has WebGPU, so you can pick Auto or Kokoro in the toolbar popup for the Kokoro voices.' : ''}`
           : 'Piper voices run on the processor. Each voice downloads once (~63 MB) and is cached; then everything works offline.';
     $('get').textContent = `Download voice (${SIZE[family]})`;
     $('download').hidden = false;

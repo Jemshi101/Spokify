@@ -9,6 +9,7 @@ import { alignPhonemes, positionsToTimes } from './align';
 import { PiperVoice, estimateWordTimes } from './piper';
 import { SupertonicVoice, wordOffsets } from './supertonic';
 import { padLead } from './lead';
+import { GPU_PREFERENCE, gpuName, requestGpu } from '../shared/gpu';
 
 // Never load code from a CDN: ONNX Runtime's .mjs/.wasm ship inside the extension.
 env.wasmPaths = new URL('ort/', self.location.href).href;
@@ -20,16 +21,8 @@ if (threadParam > 0) hfEnv.backends.onnx.wasm!.numThreads = threadParam;
 // Laptops with two GPUs (e.g. Intel/AMD integrated + an NVIDIA RTX) hand out the integrated one unless
 // asked: ONNX Runtime requests its adapter with no preference, so Kokoro ran on the weak GPU (0.45× real
 // time on a Windows laptop with an RTX 3050) and Auto switched to Supertonic.
-const GPU_PREFERENCE = { powerPreference: 'high-performance' } as const;
 (hfEnv.backends.onnx as { webgpu?: { powerPreference?: string } }).webgpu ??= {};
 (hfEnv.backends.onnx as { webgpu: { powerPreference?: string } }).webgpu.powerPreference = GPU_PREFERENCE.powerPreference;
-
-type Adapter = { info?: { vendor?: string; architecture?: string; description?: string; device?: string } };
-const requestAdapter = () =>
-  (navigator as Navigator & { gpu?: { requestAdapter(o?: object): Promise<Adapter | null> } }).gpu?.requestAdapter(GPU_PREFERENCE) ?? Promise.resolve(null);
-/** Which GPU Kokoro runs on, e.g. "nvidia · ampere", for the diagnostics and the "too slow" notice. */
-const adapterName = (a: Adapter | null | undefined) =>
-  a ? [a.info?.vendor, a.info?.architecture, a.info?.description].filter(Boolean).join(' · ') || 'unknown GPU' : undefined;
 
 const MODEL_ID = 'onnx-community/Kokoro-82M-v1.0-ONNX-timestamped';
 
@@ -54,7 +47,7 @@ let gpuCheck: Promise<boolean> | null = null;
 function hasWebGPU(): Promise<boolean> {
   gpuCheck ??= (async () => {
     try {
-      return !!(await requestAdapter());
+      return !!(await requestGpu());
     } catch {
       return false;
     }
@@ -170,17 +163,21 @@ async function load({ engine = 'auto', voice }: { engine?: EngineChoice; voice?:
     let used: EngineId = target;
     let fallbackReason: string | undefined;
     let realtime: number | undefined;
-    let gpuName: string | undefined;
+    let gpuLabel: string | undefined;
     try {
       if (ENGINES[target].device === 'webgpu' && !gpu) throw new Error('WebGPU is not available');
       await loadEngine(target);
       await synth('Ready.', ['Ready'], 'af_heart', 1); // compiles GPU shaders; also verifies the engine works
       if (ENGINES[target].device === 'webgpu') {
         // How fast is this GPU? Weak integrated GPUs can be slower than real time (and long GPU work
-        // risks a driver reset on Windows); the host switches Auto to Lite voices then.
+        // risks a driver reset on Windows); the host switches Auto to lighter voices then.
+        // The first run of a new sentence length also builds GPU code for it, which on Windows takes
+        // far longer than the speaking (an RTX 3050 measured 0.79× on the first run, much faster on
+        // the second), so the sentence is spoken twice and only the second, steady run counts.
+        await synth(CALIBRATION, [], 'af_heart', 1);
         const r = await synth(CALIBRATION, [], 'af_heart', 1);
         realtime = +(r.audioSec / (r.genMs / 1000)).toFixed(2);
-        gpuName = adapterName(await requestAdapter().catch(() => null));
+        gpuLabel = gpuName(await requestGpu());
       }
     } catch (e) {
       if (ENGINES[target].device !== 'webgpu') throw e;
@@ -189,7 +186,7 @@ async function load({ engine = 'auto', voice }: { engine?: EngineChoice; voice?:
       used = 'supertonic';
       await loadSupertonic();
     }
-    loaded = { engine: used, requested: engine, loadMs: Math.round(performance.now() - t0), cached: false, fallbackReason, realtime: used === target ? realtime : undefined, gpu: used === target ? gpuName : undefined };
+    loaded = { engine: used, requested: engine, loadMs: Math.round(performance.now() - t0), cached: false, fallbackReason, realtime: used === target ? realtime : undefined, gpu: used === target ? gpuLabel : undefined };
     dropUnusedModels();
     return loaded;
   })();
@@ -290,7 +287,7 @@ async function benchmark({ engine }: { engine: EngineId }) {
 async function envReport() {
   let adapter: Record<string, unknown> | null = null;
   try {
-    const a = await requestAdapter();
+    const a = await requestGpu();
     if (a) adapter = { vendor: a.info?.vendor, architecture: a.info?.architecture, description: a.info?.description };
   } catch (e) {
     adapter = { error: String(e) };

@@ -8,6 +8,7 @@
 import { ENGINES, splitSpeed, voiceLabel, type EngineId, type Settings } from '../shared/settings';
 import type { ExportUpdate, HostCommand, HostStatus, LoadInfo, ReadingStats, SpeechSegment, TabEvent } from '../shared/messages';
 import { floatWav } from './wav';
+import { requestGpu } from '../shared/gpu';
 import { pickSystemVoice, systemVoices } from './voices';
 import { chunkSentence } from '../shared/text';
 import { respell, respellText } from '../shared/pronounce';
@@ -78,7 +79,7 @@ let gpuCheck: Promise<boolean> | null = null;
 function hasWebGPU(): Promise<boolean> {
   gpuCheck ??= (async () => {
     try {
-      return !!(await (navigator as any).gpu?.requestAdapter());
+      return !!(await requestGpu());
     } catch {
       return false;
     }

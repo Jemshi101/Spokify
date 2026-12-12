@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.3
+
+- **Fairer GPU speed check**: the first time Kokoro speaks a sentence of a new length, the GPU builds code for it, which on Windows takes longer than the speaking. Auto timed that run, so an RTX 3050 measured 0.79× real time and was marked too slow. Spokify now speaks the test sentence twice and times only the second run. Updating forgets an earlier "graphics too slow" result once more, so Auto times the GPU again.
+- Every GPU check (welcome page, popup, settings, the audio host and the voice engine) now asks for the high-performance GPU, so they all agree on laptops with two.
+- The welcome page says why it picked Supertonic: Supertonic chosen in the settings, Kokoro measured too slow, or no WebGPU. It used to say "This browser has no WebGPU" in all three cases.
+
 ## 0.14.2
 
 - **Kokoro uses the fast GPU on laptops with two**: on laptops with integrated graphics plus an NVIDIA or AMD card (e.g. an RTX 3050), the browser gave Kokoro the integrated GPU, which ran it at 0.45× real time, so Auto switched to Supertonic. Spokify now asks for the high-performance GPU.
