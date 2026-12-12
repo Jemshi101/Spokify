@@ -24,6 +24,8 @@ export interface Settings {
   /** speechSynthesis voiceURI for lite mode ('' = browser default English voice). */
   systemVoice: string;
   speed: number;
+  /** Reading volume, 0 (silent) to 1 (full); applies to every engine, including system voices. */
+  volume: number;
   /** AI summaries: a list of key points, or a short paragraph. */
   summaryType: SummaryType;
   summaryLength: SummaryLength;
@@ -46,6 +48,7 @@ export const DEFAULT_SETTINGS: Settings = {
   spacePause: false,
   systemVoice: '',
   speed: 1,
+  volume: 1,
   summaryType: 'key-points',
   summaryLength: 'medium',
   pronunciations: [],
@@ -138,6 +141,12 @@ export function clampSpeed(speed: number): number {
   return Math.min(MAX_SPEED, Math.max(MIN_SPEED, Math.round(speed * 100) / 100));
 }
 
+/** Volume in 0–1, in steps of 0.05; anything unusable is full volume. */
+export function clampVolume(volume: number): number {
+  if (typeof volume !== 'number' || !Number.isFinite(volume)) return 1;
+  return Math.min(1, Math.max(0, Math.round(volume * 20) / 20));
+}
+
 /** Whether extension version `a` (e.g. "0.13.1") comes before `b`; an unknown version counts as older. */
 export function olderThan(a: string | undefined, b: string): boolean {
   if (!a) return true;
@@ -172,12 +181,14 @@ export async function loadSettings(): Promise<Settings> {
   if (s.summaryType !== 'key-points' && s.summaryType !== 'tldr') s.summaryType = DEFAULT_SETTINGS.summaryType;
   if (!['short', 'medium', 'long'].includes(s.summaryLength)) s.summaryLength = DEFAULT_SETTINGS.summaryLength;
   s.pronunciations = cleanPronunciations(s.pronunciations);
+  s.volume = clampVolume(s.volume);
   return s;
 }
 
 export async function saveSettings(patch: Partial<Settings>): Promise<Settings> {
   const next = { ...(await loadSettings()), ...patch };
   next.speed = clampSpeed(next.speed);
+  next.volume = clampVolume(next.volume);
   await chrome.storage.sync.set({ settings: next });
   return next;
 }

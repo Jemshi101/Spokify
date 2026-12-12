@@ -309,6 +309,20 @@ try {
     check('player changes the voice, and the next sentences use it', !!voice && !!spoken,
       `menu ${select ? 'opened' : 'missing'}, voice now ${voice}, host speaking ${(await status()).voice}`);
 
+    // Volume: the speaker button opens a slider; two steps down saves 90% and the button says so.
+    const volOpened = await clickInPlayer('button[data-a="volume"]');
+    const range = volOpened && (await waitFor(() => inPlayer('.vol:not([hidden]) input'), 5000));
+    if (range) {
+      await cdp.send('DOM.focus', { nodeId: range });
+      await page.keyboard.press('ArrowLeft');
+      await page.keyboard.press('ArrowLeft');
+    }
+    const volume = await waitFor(async () => { const v = await ext.evaluate(async () => (await chrome.storage.sync.get('settings')).settings?.volume); return v === 0.9 && v; }, 5000);
+    const label = await (async () => { const id = await inPlayer('button[data-a="volume"]'); return id ? (await cdp.send('DOM.getAttributes', { nodeId: id })).attributes.join(' ') : ''; })();
+    check('player volume slider saves the volume', volume === 0.9 && /Volume 90%/.test(label), `slider ${range ? 'opened' : 'missing'}, saved ${volume}, button "${label.match(/Volume \d+%/)?.[0]}"`);
+    await page.keyboard.press('Escape');
+    await setSettings({ engine, voice, speed: 1, volume: 1 });
+
     // Clicking three quarters along the seek bar continues reading from the sentence there.
     const seekNode = await inPlayer('.seek[aria-disabled="false"]');
     const seekBox = seekNode && (await cdp.send('DOM.getBoxModel', { nodeId: seekNode }).catch(() => null));

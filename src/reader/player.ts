@@ -13,6 +13,8 @@ export interface VoiceMenu {
 export interface PlayerCallbacks {
   onAction(a: PlayerAction): void;
   onSpeed(speed: number): void;
+  /** Volume 0–1, from the volume pop-up's slider. */
+  onVolume(volume: number): void;
   /** Scroll back to the sentence being read. */
   onLocate(): void;
   /** The voices to offer right now (natural or system, depending on what is speaking). */
@@ -31,6 +33,9 @@ const ICONS = {
   pause: '<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>',
   stop: '<path d="M6 6h12v12H6z"/>',
   locate: '<path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm8.94 3A9 9 0 0 0 13 3.06V1h-2v2.06A9 9 0 0 0 3.06 11H1v2h2.06A9 9 0 0 0 11 20.94V23h2v-2.06A9 9 0 0 0 20.94 13H23v-2h-2.06zM12 19a7 7 0 1 1 0-14 7 7 0 0 1 0 14z"/>',
+  volHigh: '<path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05A4.5 4.5 0 0 0 16.5 12zM14 3.23v2.06a7 7 0 0 1 0 13.42v2.06A9 9 0 0 0 14 3.23z"/>',
+  volLow: '<path d="M5 9v6h4l5 5V4L9 9H5zm13.5 3A4.5 4.5 0 0 0 16 7.97v8.05A4.5 4.5 0 0 0 18.5 12z"/>',
+  volMute: '<path d="M16.5 12A4.5 4.5 0 0 0 14 7.97v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.8 8.8 0 0 0 21 12a9 9 0 0 0-7-8.77v2.06A7 7 0 0 1 19 12zM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a9 9 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4 9.91 6.09 12 8.18V4z"/>',
   voice: '<path d="M9 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4zm6.08-7.95c.84 1.18.84 2.71 0 3.89l1.68 1.69c2.02-2.02 2.02-5.07 0-7.27l-1.68 1.69zM18.42 2l-1.63 1.63c2.77 3.02 2.77 7.56 0 10.74L18.42 16c3.9-3.89 3.91-9.95 0-14z"/>',
 };
 const svg = (p: string) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">${p}</svg>`;
@@ -49,11 +54,16 @@ export class Player {
     menu: HTMLElement;
     menuTitle: HTMLElement;
     voices: HTMLSelectElement;
+    volume: HTMLButtonElement;
+    volMenu: HTMLElement;
+    volRange: HTMLInputElement;
+    volVal: HTMLElement;
   };
   private offerAction: (() => void) | null = null;
   private offerTimer = 0;
   private hideTimer = 0;
   private speed = 1;
+  private volume = 1;
   /** Sentence being read and how many there are (0 until reading starts: the bar can't seek yet). */
   private index = 0;
   private total = 0;
@@ -104,8 +114,19 @@ export class Player {
         .menu select { width:100%; box-sizing:border-box; font:13px system-ui,-apple-system,sans-serif; color:#f4f4f6; background:#2a2a31;
                        border:1px solid #44444e; border-radius:8px; padding:4px }
         .menu option { padding:4px 6px }
+        .menu.vol { width:min(200px, calc(100vw - 32px)) }
+        .vol b { display:flex; justify-content:space-between } .vol b span { font-variant-numeric:tabular-nums; color:#ffd54f }
+        /* Drawn like the seek bar (pages and browsers style native sliders differently): amber fill up to the knob. */
+        .vol input { -webkit-appearance:none; appearance:none; display:block; width:100%; height:20px; margin:4px 0 0; background:transparent; cursor:pointer; --f:100% }
+        .vol input::-webkit-slider-runnable-track { height:4px; border-radius:2px; background:linear-gradient(to right, #ffb300 var(--f), #3a3a44 var(--f)) }
+        .vol input::-webkit-slider-thumb { -webkit-appearance:none; appearance:none; width:14px; height:14px; margin-top:-5px; border-radius:50%; background:#ffb300; border:0 }
+        .vol input::-moz-range-track { height:4px; border-radius:2px; background:#3a3a44 }
+        .vol input::-moz-range-progress { height:4px; border-radius:2px; background:#ffb300 }
+        .vol input::-moz-range-thumb { width:14px; height:14px; border-radius:50%; background:#ffb300; border:0 }
+        .vol input:focus { outline:none } .vol input:focus-visible { outline:2px solid #7aa7ff; outline-offset:2px; border-radius:4px }
       </style>
-      <div class="menu" role="dialog" aria-label="Voice" hidden><b></b><select size="8" aria-label="Voice"></select></div>
+      <div class="menu voices" role="dialog" aria-label="Voice" hidden><b></b><select size="8" aria-label="Voice"></select></div>
+      <div class="menu vol" role="dialog" aria-label="Volume" hidden><b>Volume <span></span></b><input type="range" min="0" max="1" step="0.05" aria-label="Volume"></div>
       <div class="p" role="toolbar" aria-label="Read aloud">
         <div class="controls">
           <button data-a="prev" aria-label="Previous sentence">${svg(ICONS.prev)}</button>
@@ -114,6 +135,7 @@ export class Player {
           <span class="gap"></span>
           <button data-a="locate" class="locate" aria-label="Jump to what's being read" hidden>${svg(ICONS.locate)}</button>
           <button data-a="voice" title="Voice" aria-label="Voice" aria-haspopup="dialog">${svg(ICONS.voice)}</button>
+          <button data-a="volume" class="volume" aria-haspopup="dialog"></button>
           <button data-a="speed" class="speed" aria-label="Speed"></button>
           <button data-a="stop" aria-label="Stop">${svg(ICONS.stop)}</button>
         </div>
@@ -134,10 +156,26 @@ export class Player {
       tip: root.querySelector('.tip')!,
       offer: root.querySelector('.offer')!,
       locate: root.querySelector('.locate')!,
-      menu: root.querySelector('.menu')!,
-      menuTitle: root.querySelector('.menu b')!,
-      voices: root.querySelector('.menu select')!,
+      menu: root.querySelector('.voices')!,
+      menuTitle: root.querySelector('.voices b')!,
+      voices: root.querySelector('.voices select')!,
+      volume: root.querySelector('.volume')!,
+      volMenu: root.querySelector('.vol')!,
+      volRange: root.querySelector('.vol input')!,
+      volVal: root.querySelector('.vol b span')!,
     };
+    this.el.volRange.addEventListener('input', () => {
+      const v = +this.el.volRange.value;
+      this.setVolume(v);
+      this.cb.onVolume(v);
+    });
+    this.el.volRange.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        this.closeMenu();
+        this.el.volume.focus();
+      }
+      e.stopPropagation(); // arrow keys move the slider, not the page's reading shortcuts
+    });
     this.el.voices.addEventListener('change', () => {
       this.cb.onVoice(this.el.voices.value);
       this.closeMenu();
@@ -156,6 +194,8 @@ export class Player {
         this.cb.onLocate();
       } else if (a === 'voice') {
         this.toggleMenu();
+      } else if (a === 'volume') {
+        this.toggleVolume();
       } else if (a === 'speed') {
         const next = SPEED_STEPS.find((s) => s > this.speed + 0.01) ?? SPEED_STEPS[0];
         this.setSpeed(next);
@@ -169,6 +209,7 @@ export class Player {
     this.host = host;
     this.root = root;
     this.setSpeed(this.speed);
+    this.setVolume(this.volume);
     this.setShortcuts(this.keys);
   }
 
@@ -352,8 +393,16 @@ export class Player {
     if (this.host) this.el.locate.hidden = !visible;
   }
 
+  private toggleVolume() {
+    if (!this.el.volMenu.hidden) return this.closeMenu();
+    this.closeMenu();
+    this.el.volMenu.hidden = false;
+    this.el.volRange.focus();
+  }
+
   private async toggleMenu() {
     if (!this.el.menu.hidden) return this.closeMenu();
+    this.closeMenu();
     const m = await this.cb.voiceMenu();
     this.el.menuTitle.textContent = m.title;
     this.el.voices.innerHTML = '';
@@ -362,8 +411,11 @@ export class Player {
     this.el.voices.focus();
   }
 
+  /** Closes the voice and volume pop-ups. */
   closeMenu() {
-    if (this.host) this.el.menu.hidden = true;
+    if (!this.host) return;
+    this.el.menu.hidden = true;
+    this.el.volMenu.hidden = true;
   }
 
   setPaused(paused: boolean) {
@@ -375,5 +427,20 @@ export class Player {
   setSpeed(speed: number) {
     this.speed = speed;
     if (this.host) this.el.speed.textContent = `${speed}×`;
+  }
+
+  setVolume(volume: number) {
+    this.volume = volume;
+    if (!this.host) return;
+    const pct = `${Math.round(volume * 100)}%`;
+    const { volume: btn, volRange, volVal } = this.el;
+    btn.innerHTML = svg(volume === 0 ? ICONS.volMute : volume < 0.5 ? ICONS.volLow : ICONS.volHigh);
+    btn.title = `Volume ${pct}`;
+    btn.setAttribute('aria-label', `Volume ${pct}`);
+    volVal.textContent = pct;
+    // Leave the slider alone while it's being dragged: saved values echo back a moment later.
+    if (this.root?.activeElement !== volRange) volRange.value = String(volume);
+    volRange.setAttribute('aria-valuetext', pct);
+    volRange.style.setProperty('--f', pct);
   }
 }

@@ -1,6 +1,6 @@
 // Voice, engine, speed and reading-option controls, shared by the popup and the settings page.
 // Both pages use the same element ids: engine, engineNote, voice, stVoice, piperVoice, systemVoice,
-// speed, speedVal, selBtn, hoverBtn.
+// speed, speedVal, volume, volumeVal, selBtn, hoverBtn.
 import { ENGINES, PIPER_VOICES, SUPERTONIC_VOICES, VOICES, loadSettings, saveSettings, type EngineChoice } from '../shared/settings';
 import { sortedSystemVoices, voiceLabel } from '../host/voices';
 import { requestGpu } from '../shared/gpu';
@@ -71,6 +71,9 @@ export async function bindVoiceControls(opts: { voicePrefix: boolean } = { voice
   $<HTMLSelectElement>('engine').value = s.engine;
   $<HTMLInputElement>('speed').value = String(s.speed);
   $('speedVal').textContent = `${s.speed}×`;
+  const percent = (v: number) => `${Math.round(v * 100)}%`;
+  $<HTMLInputElement>('volume').value = String(s.volume);
+  $('volumeVal').textContent = percent(s.volume);
 
   $<HTMLInputElement>('selBtn').checked = s.selectionButton;
   $('selBtn').onchange = () => saveSettings({ selectionButton: $<HTMLInputElement>('selBtn').checked });
@@ -94,5 +97,10 @@ export async function bindVoiceControls(opts: { voicePrefix: boolean } = { voice
     const v = +$<HTMLInputElement>('speed').value;
     $('speedVal').textContent = `${v}×`;
     saveSettings({ speed: v });
+  };
+  $('volume').oninput = () => {
+    const v = +$<HTMLInputElement>('volume').value;
+    $('volumeVal').textContent = percent(v);
+    saveSettings({ volume: v });
   };
 }

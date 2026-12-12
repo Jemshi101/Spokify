@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { olderThan, stepSpeed } from '../../src/shared/settings';
+import { clampVolume, olderThan, stepSpeed } from '../../src/shared/settings';
 import { isPlainSpace, pageKeyAction, pageKeyText, spaceIsTaken, withKey } from '../../src/shared/shortcuts';
 
 describe('olderThan', () => {
@@ -27,6 +27,24 @@ describe('stepSpeed', () => {
     expect(stepSpeed(3, 1)).toBe(3);
     expect(stepSpeed(0.75, -1)).toBe(0.75);
     expect(stepSpeed(0.5, -1)).toBe(0.75);
+  });
+});
+
+describe('clampVolume', () => {
+  it('keeps 0–1 in steps of 5%', () => {
+    expect(clampVolume(0)).toBe(0);
+    expect(clampVolume(0.5)).toBe(0.5);
+    expect(clampVolume(0.42)).toBe(0.4);
+    expect(clampVolume(1)).toBe(1);
+  });
+  it('limits out-of-range values', () => {
+    expect(clampVolume(-0.3)).toBe(0);
+    expect(clampVolume(1.7)).toBe(1);
+  });
+  it('treats a missing or broken value as full volume (settings saved before volume existed)', () => {
+    expect(clampVolume(undefined as unknown as number)).toBe(1);
+    expect(clampVolume(NaN)).toBe(1);
+    expect(clampVolume('loud' as unknown as number)).toBe(1);
   });
 });
 

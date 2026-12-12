@@ -5,7 +5,7 @@
 //  - kokoro: the TTS worker renders sentences ahead of time; <audio> plays them.
 //  - system: the browser's speechSynthesis (lite mode for machines without WebGPU);
 //            word highlighting comes from its boundary events.
-import { ENGINES, splitSpeed, voiceLabel, type EngineId, type Settings } from '../shared/settings';
+import { ENGINES, clampVolume, splitSpeed, voiceLabel, type EngineId, type Settings } from '../shared/settings';
 import type { ExportUpdate, HostCommand, HostStatus, LoadInfo, ReadingStats, SpeechSegment, TabEvent } from '../shared/messages';
 import { floatWav } from './wav';
 import { requestGpu } from '../shared/gpu';
@@ -312,6 +312,7 @@ function playClip(s: Session) {
   const audio = new Audio(clip.url);
   audio.preservesPitch = true;
   audio.playbackRate = s.settings.speed / clip.modelSpeed;
+  audio.volume = clampVolume(s.settings.volume);
   audio.onended = () => {
     if (session !== s || s.audio !== audio) return;
     dropClip(s, s.idx);
@@ -391,7 +392,7 @@ function speakSystemPiece(
     u.lang = 'en-US';
   }
   u.rate = s.settings.speed;
-  if (testMute) u.volume = 0;
+  u.volume = testMute ? 0 : clampVolume(s.settings.volume);
   const stale = () => session !== s || s.utter !== u;
   let started = false;
   u.onstart = () => {
@@ -523,7 +524,8 @@ async function applySettings(next: Settings) {
 
   const fixesChanged = JSON.stringify(prev.pronunciations) !== JSON.stringify(next.pronunciations);
   if (s.kind === 'system') {
-    if ((prev.speed !== next.speed || prev.systemVoice !== next.systemVoice || fixesChanged) && !s.paused) speakSystem(s, s.wordIdx);
+    // A system voice can't change speed or volume mid-utterance: restart from the current word.
+    if ((prev.speed !== next.speed || prev.volume !== next.volume || prev.systemVoice !== next.systemVoice || fixesChanged) && !s.paused) speakSystem(s, s.wordIdx);
     return;
   }
 
@@ -544,6 +546,7 @@ async function applySettings(next: Settings) {
   if (s.audio) {
     const clip = s.clips.get(s.idx);
     if (clip) s.audio.playbackRate = next.speed / clip.modelSpeed;
+    s.audio.volume = clampVolume(next.volume);
     sync(s);
   }
 }
@@ -586,7 +589,7 @@ async function speakSample({ text, settings, asIs }: { text: string; settings: S
     const v = await pickSystemVoice(settings.systemVoice);
     if (v) u.voice = v;
     u.rate = settings.speed;
-    if (testMute) u.volume = 0;
+    u.volume = testMute ? 0 : clampVolume(settings.volume);
     speechSynthesis.cancel();
     speechSynthesis.speak(u);
     return { engine: 'system', voice: v?.name ?? 'default' };
@@ -597,6 +600,7 @@ async function speakSample({ text, settings, asIs }: { text: string; settings: S
   if (await tooSlow(settings, r.engine, r.realtime)) return { ...(await speakSample({ text, settings, asIs: true })), slow: gpuSlow };
   const audio = new Audio(URL.createObjectURL(floatWav(r.samples, r.sampleRate)));
   audio.playbackRate = rate;
+  audio.volume = clampVolume(settings.volume);
   await audio.play();
   return { engine: r.engine, genMs: r.genMs, audioSec: +r.audioSec.toFixed(2), speedVsRealtime: +(r.audioSec / (r.genMs / 1000)).toFixed(2) };
 }

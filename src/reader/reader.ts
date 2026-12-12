@@ -7,7 +7,7 @@ import { openAudioDialog } from './audioDialog';
 import { STARTING_MESSAGE, browserAi, downloadModel, stateMessage, summarize, summaryState } from '../shared/summarize';
 import { SelectionButton } from './selectionButton';
 import { HoverPlay } from './hoverPlay';
-import { PIPER_VOICES, SUPERTONIC_VOICES, VOICES, loadSettings, onSettingsChanged, saveSettings, stepSpeed } from '../shared/settings';
+import { PIPER_VOICES, SUPERTONIC_VOICES, VOICES, clampVolume, loadSettings, onSettingsChanged, saveSettings, stepSpeed } from '../shared/settings';
 import { sortedSystemVoices, voiceLabel } from '../host/voices';
 import type { SpeechSegment, TabEvent } from '../shared/messages';
 import { loadPosition, savePosition, clearPosition } from './positions';
@@ -54,6 +54,7 @@ export function createReader(opts: ReaderOptions) {
   const player = new Player({
     onAction: (a) => (a === 'stop' ? stopReading() : send({ type: 'host', payload: { type: a } })),
     onSpeed: (speed) => saveSettings({ speed }),
+    onVolume: (volume) => saveSettings({ volume }),
     onSeek: (sid) => jumpTo(sid),
     sentenceText: (sid) => sentences[sid]?.text,
     onLocate: locate,
@@ -111,6 +112,7 @@ export function createReader(opts: ReaderOptions) {
   loadSettings().then((s) => {
     spacePause = s.spacePause;
     player.setSpeed(s.speed);
+    player.setVolume(s.volume);
     selectionButton.enabled = s.selectionButton;
     hoverPlay.enabled = s.hoverPlay;
   });
@@ -120,6 +122,7 @@ export function createReader(opts: ReaderOptions) {
       showKeys();
     }
     player.setSpeed(s.speed);
+    player.setVolume(clampVolume(s.volume));
     selectionButton.enabled = s.selectionButton;
     if (!s.selectionButton) selectionButton.hide();
     hoverPlay.enabled = s.hoverPlay;

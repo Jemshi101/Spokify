@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.15.0
+
+- **Volume control**: a Volume slider under Speed in the toolbar popup and on the settings page, and a speaker button on the on-page player that opens a volume slider (drag it or use the arrow keys). It goes from 0 to 100% in 5% steps, is saved with your settings, and changes the sound at once, even mid-sentence. It works with every voice: Kokoro, Supertonic, Piper and the Lite system voices (which restart the sentence from the current word at the new volume, as they do for a speed change). The player's speaker icon shows muted, low or full volume.
+
 ## 0.14.6
 
 - **The welcome page tells Windows users how to give Kokoro the fast GPU**: on Windows the browser ignores Spokify's request for the high-performance GPU, and WebGPU gets the GPU the browser runs on, usually the integrated one. In Opera this can mean no WebGPU at all. When Kokoro has no GPU, was too slow, or runs on Intel graphics, the welcome page now says to set the browser to **High performance** in Windows Settings → System → Display → Graphics and restart it. On an RTX 3050 laptop this took Kokoro from 0.79× to 8.7× real time.
