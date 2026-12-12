@@ -9,7 +9,7 @@ import { alignPhonemes, positionsToTimes } from './align';
 import { PiperVoice, estimateWordTimes } from './piper';
 import { SupertonicVoice, wordOffsets } from './supertonic';
 import { padLead } from './lead';
-import { GPU_PREFERENCE, gpuName, requestGpu } from '../shared/gpu';
+import { gpuName, pickGpu, type GpuPick } from '../shared/gpu';
 
 // Never load code from a CDN: ONNX Runtime's .mjs/.wasm ship inside the extension.
 env.wasmPaths = new URL('ort/', self.location.href).href;
@@ -20,9 +20,17 @@ const threadParam = Number(new URL(self.location.href).searchParams.get('threads
 if (threadParam > 0) hfEnv.backends.onnx.wasm!.numThreads = threadParam;
 // Laptops with two GPUs (e.g. Intel/AMD integrated + an NVIDIA RTX) hand out the integrated one unless
 // asked: ONNX Runtime requests its adapter with no preference, so Kokoro ran on the weak GPU (0.45× real
-// time on a Windows laptop with an RTX 3050) and Auto switched to Supertonic.
-(hfEnv.backends.onnx as { webgpu?: { powerPreference?: string } }).webgpu ??= {};
-(hfEnv.backends.onnx as { webgpu: { powerPreference?: string } }).webgpu.powerPreference = GPU_PREFERENCE.powerPreference;
+// time on a Windows laptop with an RTX 3050) and Auto switched to Supertonic. ONNX Runtime is given the
+// adapter Spokify picked (high performance, else the browser's default), so they always agree.
+let gpuPick: Promise<GpuPick | null> | null = null;
+function useGpu(): Promise<GpuPick | null> {
+  gpuPick ??= pickGpu().then((pick) => {
+    const onnx = hfEnv.backends.onnx as { webgpu?: { adapter?: unknown } };
+    if (pick) (onnx.webgpu ??= {}).adapter = pick.adapter;
+    return pick;
+  });
+  return gpuPick;
+}
 
 const MODEL_ID = 'onnx-community/Kokoro-82M-v1.0-ONNX-timestamped';
 
@@ -45,13 +53,7 @@ const post = (msg: unknown, transfer: Transferable[] = []) => (self as unknown a
 
 let gpuCheck: Promise<boolean> | null = null;
 function hasWebGPU(): Promise<boolean> {
-  gpuCheck ??= (async () => {
-    try {
-      return !!(await requestGpu());
-    } catch {
-      return false;
-    }
-  })();
+  gpuCheck ??= useGpu().then((pick) => !!pick);
   return gpuCheck;
 }
 
@@ -177,7 +179,7 @@ async function load({ engine = 'auto', voice }: { engine?: EngineChoice; voice?:
         await synth(CALIBRATION, [], 'af_heart', 1);
         const r = await synth(CALIBRATION, [], 'af_heart', 1);
         realtime = +(r.audioSec / (r.genMs / 1000)).toFixed(2);
-        gpuLabel = gpuName(await requestGpu());
+        gpuLabel = gpuName((await useGpu())?.adapter);
       }
     } catch (e) {
       if (ENGINES[target].device !== 'webgpu') throw e;
@@ -287,8 +289,9 @@ async function benchmark({ engine }: { engine: EngineId }) {
 async function envReport() {
   let adapter: Record<string, unknown> | null = null;
   try {
-    const a = await requestGpu();
-    if (a) adapter = { vendor: a.info?.vendor, architecture: a.info?.architecture, description: a.info?.description };
+    const pick = await useGpu();
+    const a = pick?.adapter;
+    if (a) adapter = { vendor: a.info?.vendor, architecture: a.info?.architecture, description: a.info?.description, via: pick.via };
   } catch (e) {
     adapter = { error: String(e) };
   }

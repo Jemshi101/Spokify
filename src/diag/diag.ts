@@ -20,7 +20,7 @@ function renderEnv() {
     ['Intl.Segmenter', results.page.segmenter],
     ['Cross-origin isolated (page / host / worker)', [results.page.crossOriginIsolated, results.hostEnv?.host.crossOriginIsolated, w?.crossOriginIsolated].map(mark).join(' / ')],
     ['WebGPU in worker', w ? !!w.adapter && !w.adapter.error : '…'],
-    ['GPU adapter (high performance)', w?.adapter ? [w.adapter.vendor, w.adapter.architecture, w.adapter.description].filter(Boolean).join(' · ') || 'present' : '—'],
+    ['GPU adapter', w?.adapter ? ([w.adapter.vendor, w.adapter.architecture, w.adapter.description].filter(Boolean).join(' · ') || 'present') + (w.adapter.via ? ` (${w.adapter.via === 'default' ? 'browser default: no high-performance GPU offered' : 'high performance'})` : '') : '—'],
     ['CPU threads', w?.hardwareConcurrency],
   ];
   $('env').innerHTML = rows.map(([k, v]) => `<tr><th>${k}</th><td>${typeof v === 'string' && v.includes('<span') ? v : mark(v)}</td></tr>`).join('');
