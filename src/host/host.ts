@@ -240,7 +240,7 @@ async function pump(s: Session) {
       if (session !== s) return;
       s.engine = r.engine;
       s.voiceName = r.voice ?? target.voice;
-      if (await tooSlow(s.settings, r.engine, r.realtime)) return void switchEngine(s, r.engine, r.realtime);
+      if (await tooSlow(s.settings, r.engine, r.realtime)) return void switchEngine(s, r.engine, r.realtime, r.gpu);
       if (epoch !== s.epoch || i < s.idx) continue;
       s.clips.set(i, { url: URL.createObjectURL(floatWav(r.samples, r.sampleRate)), audioSec: r.audioSec, wordTimes: r.wordTimes, exact: r.exact, modelSpeed });
       s.stats.generated++;
@@ -286,12 +286,13 @@ async function tooSlow(settings: Settings, engine: EngineId | undefined, realtim
 }
 
 /** Auto found this engine too slow here: continue this sentence with the next lighter one. */
-async function switchEngine(s: Session, slowEngine: EngineId, realtime: number) {
+async function switchEngine(s: Session, slowEngine: EngineId, realtime: number, gpu?: string) {
   if (session !== s) return;
   const { tabId, segments, idx, title, settings } = s;
   await read({ tabId, segments, settings, startAt: idx, title }, true);
   const next = (await neuralTarget(settings)).engine === 'supertonic' ? 'Supertonic' : 'Piper';
-  const what = slowEngine === 'webgpu-fp32' ? 'Graphics too slow for Kokoro' : 'Processor too slow for Supertonic';
+  // Naming the GPU shows when the browser used the integrated one on a laptop with two.
+  const what = slowEngine === 'webgpu-fp32' ? `Graphics${gpu ? ` (${gpu})` : ''} too slow for Kokoro` : 'Processor too slow for Supertonic';
   if (session) emit(session, { type: 'notice', message: `${what} (${realtime}× real time). Using ${next} voices.` });
 }
 

@@ -138,6 +138,17 @@ export function clampSpeed(speed: number): number {
   return Math.min(MAX_SPEED, Math.max(MIN_SPEED, Math.round(speed * 100) / 100));
 }
 
+/** Whether extension version `a` (e.g. "0.13.1") comes before `b`; an unknown version counts as older. */
+export function olderThan(a: string | undefined, b: string): boolean {
+  if (!a) return true;
+  const pa = a.split('.').map(Number);
+  const pb = b.split('.').map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) < (pb[i] ?? 0);
+  }
+  return false;
+}
+
 /** The next speed step up (dir 1) or down (-1) from `speed`, for the faster/slower shortcuts; stops at the ends. */
 export function stepSpeed(speed: number, dir: 1 | -1): number {
   const next = dir > 0 ? SPEED_STEPS.find((s) => s > speed + 0.01) : [...SPEED_STEPS].reverse().find((s) => s < speed - 0.01);

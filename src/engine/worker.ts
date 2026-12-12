@@ -17,6 +17,19 @@ hfEnv.allowLocalModels = false;
 // efficiency cores). `?threads=N` on the worker URL overrides it for benchmarks.
 const threadParam = Number(new URL(self.location.href).searchParams.get('threads'));
 if (threadParam > 0) hfEnv.backends.onnx.wasm!.numThreads = threadParam;
+// Laptops with two GPUs (e.g. Intel/AMD integrated + an NVIDIA RTX) hand out the integrated one unless
+// asked: ONNX Runtime requests its adapter with no preference, so Kokoro ran on the weak GPU (0.45× real
+// time on a Windows laptop with an RTX 3050) and Auto switched to Supertonic.
+const GPU_PREFERENCE = { powerPreference: 'high-performance' } as const;
+(hfEnv.backends.onnx as { webgpu?: { powerPreference?: string } }).webgpu ??= {};
+(hfEnv.backends.onnx as { webgpu: { powerPreference?: string } }).webgpu.powerPreference = GPU_PREFERENCE.powerPreference;
+
+type Adapter = { info?: { vendor?: string; architecture?: string; description?: string; device?: string } };
+const requestAdapter = () =>
+  (navigator as Navigator & { gpu?: { requestAdapter(o?: object): Promise<Adapter | null> } }).gpu?.requestAdapter(GPU_PREFERENCE) ?? Promise.resolve(null);
+/** Which GPU Kokoro runs on, e.g. "nvidia · ampere", for the diagnostics and the "too slow" notice. */
+const adapterName = (a: Adapter | null | undefined) =>
+  a ? [a.info?.vendor, a.info?.architecture, a.info?.description].filter(Boolean).join(' · ') || 'unknown GPU' : undefined;
 
 const MODEL_ID = 'onnx-community/Kokoro-82M-v1.0-ONNX-timestamped';
 
@@ -41,7 +54,7 @@ let gpuCheck: Promise<boolean> | null = null;
 function hasWebGPU(): Promise<boolean> {
   gpuCheck ??= (async () => {
     try {
-      return !!(await (navigator as Navigator & { gpu?: { requestAdapter(): Promise<unknown> } }).gpu?.requestAdapter());
+      return !!(await requestAdapter());
     } catch {
       return false;
     }
@@ -157,6 +170,7 @@ async function load({ engine = 'auto', voice }: { engine?: EngineChoice; voice?:
     let used: EngineId = target;
     let fallbackReason: string | undefined;
     let realtime: number | undefined;
+    let gpuName: string | undefined;
     try {
       if (ENGINES[target].device === 'webgpu' && !gpu) throw new Error('WebGPU is not available');
       await loadEngine(target);
@@ -166,6 +180,7 @@ async function load({ engine = 'auto', voice }: { engine?: EngineChoice; voice?:
         // risks a driver reset on Windows); the host switches Auto to Lite voices then.
         const r = await synth(CALIBRATION, [], 'af_heart', 1);
         realtime = +(r.audioSec / (r.genMs / 1000)).toFixed(2);
+        gpuName = adapterName(await requestAdapter().catch(() => null));
       }
     } catch (e) {
       if (ENGINES[target].device !== 'webgpu') throw e;
@@ -174,7 +189,7 @@ async function load({ engine = 'auto', voice }: { engine?: EngineChoice; voice?:
       used = 'supertonic';
       await loadSupertonic();
     }
-    loaded = { engine: used, requested: engine, loadMs: Math.round(performance.now() - t0), cached: false, fallbackReason, realtime: used === target ? realtime : undefined };
+    loaded = { engine: used, requested: engine, loadMs: Math.round(performance.now() - t0), cached: false, fallbackReason, realtime: used === target ? realtime : undefined, gpu: used === target ? gpuName : undefined };
     dropUnusedModels();
     return loaded;
   })();
@@ -250,6 +265,7 @@ async function generate(p: { text: string; words: string[]; voice: string; speed
     engine: info.engine,
     voice: info.engine === 'piper' ? info.voice : p.voice,
     realtime: info.realtime,
+    gpu: info.gpu,
   };
 }
 
@@ -272,16 +288,15 @@ async function benchmark({ engine }: { engine: EngineId }) {
 }
 
 async function envReport() {
-  const gpu = (navigator as Navigator & { gpu?: { requestAdapter(): Promise<{ info?: Record<string, string> } | null> } }).gpu;
   let adapter: Record<string, unknown> | null = null;
   try {
-    const a = gpu && (await gpu.requestAdapter());
-    if (a) adapter = { vendor: a.info?.vendor, architecture: a.info?.architecture };
+    const a = await requestAdapter();
+    if (a) adapter = { vendor: a.info?.vendor, architecture: a.info?.architecture, description: a.info?.description };
   } catch (e) {
     adapter = { error: String(e) };
   }
   return {
-    webgpu: !!gpu,
+    webgpu: !!(navigator as Navigator & { gpu?: unknown }).gpu,
     adapter,
     crossOriginIsolated: self.crossOriginIsolated,
     hardwareConcurrency: navigator.hardwareConcurrency,

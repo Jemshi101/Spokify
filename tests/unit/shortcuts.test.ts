@@ -1,6 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { stepSpeed } from '../../src/shared/settings';
+import { olderThan, stepSpeed } from '../../src/shared/settings';
 import { isPlainSpace, pageKeyAction, pageKeyText, spaceIsTaken, withKey } from '../../src/shared/shortcuts';
+
+describe('olderThan', () => {
+  it('compares versions part by part', () => {
+    expect(olderThan('0.14.1', '0.14.2')).toBe(true);
+    expect(olderThan('0.9.0', '0.14.2')).toBe(true);
+    expect(olderThan('0.14.2', '0.14.2')).toBe(false);
+    expect(olderThan('0.15.0', '0.14.2')).toBe(false);
+    expect(olderThan('1.0', '0.14.2')).toBe(false);
+    expect(olderThan(undefined, '0.14.2')).toBe(true);
+  });
+});
 
 describe('stepSpeed', () => {
   it('moves one step up or down', () => {

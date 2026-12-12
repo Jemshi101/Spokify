@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.2
+
+- **Kokoro uses the fast GPU on laptops with two**: on laptops with integrated graphics plus an NVIDIA or AMD card (e.g. an RTX 3050), the browser gave Kokoro the integrated GPU, which ran it at 0.45× real time, so Auto switched to Supertonic. Spokify now asks for the high-performance GPU.
+- Updating forgets an earlier "graphics too slow" result, so Auto times the GPU again.
+- The "graphics too slow" notice and the diagnostics page name the GPU that was used. If it still isn't the NVIDIA/AMD card, set the browser to **High performance** in Windows Settings → System → Display → Graphics.
+
 ## 0.14.1
 
 - **Space to pause and resume** (Settings → Reading, off by default): while a page is being read, Space pauses and resumes instead of scrolling. It only does so when nothing on the page has focus, so Space still types in text fields and presses buttons, checkboxes and video controls. **Alt+Shift+P** works as before. The pause tooltip in the player shows Space when it's on.

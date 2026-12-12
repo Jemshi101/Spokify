@@ -83,6 +83,8 @@ export interface LoadInfo {
   fallbackReason?: string;
   /** Audio seconds generated per second on a reference sentence (WebGPU only). */
   realtime?: number;
+  /** WebGPU: the adapter Kokoro ran on, e.g. "nvidia · ampere". */
+  gpu?: string;
 }
 
 /** Host/UI broadcast (popup, diagnostics page). */

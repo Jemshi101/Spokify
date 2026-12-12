@@ -1,5 +1,5 @@
 // Service worker: starts the audio host, relays messages, owns menus, shortcuts and tab lifecycle.
-import { loadSettings, saveSettings, stepSpeed } from '../shared/settings';
+import { loadSettings, olderThan, saveSettings, stepSpeed } from '../shared/settings';
 import { parseDocUrl } from '../docs/gdoc';
 import type { HostCommand, SpeechSegment } from '../shared/messages';
 
@@ -298,6 +298,11 @@ chrome.runtime.onInstalled.addListener((details) => {
     });
   });
   if (details.reason === chrome.runtime.OnInstalledReason.INSTALL) chrome.tabs.create({ url: chrome.runtime.getURL('welcome.html') });
+  // Before 0.14.2 Kokoro could run on a laptop's integrated GPU instead of its NVIDIA/AMD one, so a
+  // "graphics too slow" result from then may be wrong: forget it, and Auto times the GPU again.
+  if (details.reason === chrome.runtime.OnInstalledReason.UPDATE && olderThan(details.previousVersion, '0.14.2')) {
+    chrome.storage.local.remove('gpuSlow').catch(console.warn);
+  }
 });
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
