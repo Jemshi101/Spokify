@@ -28,12 +28,23 @@ export async function bindVoiceControls(opts: { voicePrefix: boolean } = { voice
     gpuSlow?: { realtime: number } | null;
     stSlow?: { realtime: number } | null;
   };
+  // While something is being read, the audio host knows which engine is speaking (Auto may have moved
+  // to Supertonic, Piper or Lite voices): offer that engine's voices, or a change would set a voice
+  // the speaking engine doesn't use.
+  const status = (await chrome.runtime.sendMessage({ target: 'sw', type: 'host', payload: { type: 'status' } }).catch(() => null)) as
+    | { active?: boolean; engine?: string }
+    | null;
+  const speaking = status?.active && status.engine
+    ? status.engine === 'system' ? 'system' : status.engine === 'piper' ? 'piper' : status.engine === 'supertonic' ? 'supertonic' : 'kokoro'
+    : null;
   const showVoices = () => {
     const e = $<HTMLSelectElement>('engine').value;
     // Which voices apply: Auto means Kokoro on a fast GPU, else Supertonic on a fast CPU, else Piper.
     const autoFamily = gpu && !gpuSlow ? 'kokoro' : !stSlow ? 'supertonic' : 'piper';
-    const family =
+    const chosen =
       e === 'system' ? 'system' : e === 'auto' ? autoFamily : e === 'piper' ? 'piper' : e === 'supertonic' ? 'supertonic' : 'kokoro';
+    // The engine that is speaking wins, unless the engine was just changed here.
+    const family = e === s.engine && speaking ? speaking : chosen;
     $('voice').hidden = family !== 'kokoro';
     $('stVoice').hidden = family !== 'supertonic';
     $('piperVoice').hidden = family !== 'piper';
@@ -42,11 +53,18 @@ export async function bindVoiceControls(opts: { voicePrefix: boolean } = { voice
       gpuSlow ? `Kokoro ran at ${gpuSlow.realtime}× real time on this computer's graphics` : !gpu ? 'this browser has no WebGPU for Kokoro' : '',
       stSlow ? `Supertonic ran at ${stSlow.realtime}× real time on this processor` : '',
     ].filter(Boolean);
+    const NAMES = { kokoro: 'Kokoro', supertonic: 'Supertonic', piper: 'Piper', system: 'Lite (system)' } as const;
     const note = $('engineNote');
-    note.hidden = !(e === 'auto' && why.length);
-    note.textContent = why.length
-      ? `Using ${autoFamily === 'supertonic' ? 'Supertonic' : 'Piper'} voices: ${why.join('; ')}, too slow to keep up. Pick an engine above to use it anyway.`
-      : '';
+    if (family !== chosen) {
+      // e.g. Auto fell back to Lite voices because the natural voice failed, or Kokoro measured slow mid-read.
+      note.hidden = false;
+      note.textContent = `Now reading with ${NAMES[family]} voices; a change here applies from the next sentence.`;
+    } else {
+      note.hidden = !(e === 'auto' && why.length);
+      note.textContent = why.length
+        ? `Using ${autoFamily === 'supertonic' ? 'Supertonic' : 'Piper'} voices: ${why.join('; ')}, too slow to keep up. Pick an engine above to use it anyway.`
+        : '';
+    }
   };
   showVoices();
   $<HTMLSelectElement>('voice').value = s.voice;

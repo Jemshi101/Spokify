@@ -304,7 +304,10 @@ try {
       await page.keyboard.press('ArrowDown');
     }
     const voice = await waitFor(async () => { const v = (await ext.evaluate(async () => (await chrome.storage.sync.get('settings')).settings?.voice)); return v !== 'af_heart' && v; }, 5000);
-    check('player changes the voice', !!voice, `menu ${select ? 'opened' : 'missing'}, voice now ${voice}`);
+    // Saving the setting isn't enough: the next sentences must be generated with the new voice.
+    const spoken = voice && (await waitFor(async () => (await status()).voice === voice, 20000));
+    check('player changes the voice, and the next sentences use it', !!voice && !!spoken,
+      `menu ${select ? 'opened' : 'missing'}, voice now ${voice}, host speaking ${(await status()).voice}`);
 
     // Clicking three quarters along the seek bar continues reading from the sentence there.
     const seekNode = await inPlayer('.seek[aria-disabled="false"]');

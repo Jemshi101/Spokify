@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.14.5
+
+- **Changing the voice while reading works when Auto has switched engines**: the popup and settings page guessed which voices applied from the computer's speed results, so when Auto had moved to Supertonic, Piper or Lite voices mid-read, they could show the Kokoro list. Picking a voice there changed a setting the speaking engine doesn't use, and nothing changed. While reading, they now show the voices of the engine that is actually speaking, with a note when that isn't the one chosen. (The player's own voice menu already did this.)
+
 ## 0.14.4
 
 - **Kokoro no longer loses WebGPU on some Windows laptops with two GPUs**: since 0.14.2 Spokify asks the browser for its high-performance GPU, and on some of those laptops Chrome answers with no GPU at all although WebGPU works. Spokify then said "This browser has no WebGPU" and used Supertonic. It now falls back to the browser's default GPU, as before 0.14.2.
