@@ -97,13 +97,21 @@ export function findArticleRoot(doc: Document = document): Element {
   // Pages of repeated entries (release notes, blog indexes, forum threads): the best block is just
   // one entry. If an ancestor has siblings shaped like it (same tag and classes) that also hold real
   // text, read the whole list. Otherwise only the longest entry would be read.
-  const signature = (el: Element) => `${el.tagName}.${[...el.classList].sort().join('.')}`;
+  // Classes with digits are left out: course builders give each section its own ID class and a numbered
+  // style (Google Skills: "ev-article ev-article-style-12 6aa92…418"), so alike sections never match.
+  const signature = (el: Element) => {
+    const named = [...el.classList].filter((c) => !/\d/.test(c));
+    return `${el.tagName}.${(named.length ? named : [...el.classList]).sort().join('.')}`;
+  };
   const weight = (el: Element) => {
     let w = 0;
     for (const [k, v] of scores) if (el.contains(k)) w += v;
     return w;
   };
+  // Lists nest: the best text can sit in one tab of a tabs section that is one of the lesson's sections.
+  // Keep climbing and read the outermost list.
   // Deep enough for course builders (Articulate Rise nests a tab's text 13 levels below its lesson block).
+  let list: Element | null = null;
   for (let entry: Element = best, level = 0; level < 16; level++) {
     const parent: Element | null = entry.parentElement;
     if (!parent || parent === doc.body || parent === doc.documentElement) break;
@@ -111,9 +119,10 @@ export function findArticleRoot(doc: Document = document): Element {
     const min = weight(entry) * 0.1;
     const current = entry;
     const alike = [...parent.children].filter((c) => c !== current && signature(c) === sig && weight(c) > Math.max(min, 3));
-    if (alike.length) return parent;
+    if (alike.length) list = parent;
     entry = parent;
   }
+  if (list) return list;
 
   let root: Element = best;
   for (let level = 0; level < 2; level++) {
@@ -142,6 +151,18 @@ export interface TextMap {
 
 interface Paragraph extends TextMap {
   block: Element;
+  /** A code block: said as "Code example." instead of read out symbol by symbol. */
+  code?: boolean;
+}
+
+/** What is said for a code block. */
+export const CODE_EXAMPLE = 'Code example.';
+const CODE_CLASS = /highlight|code|brush|lang(uage)?-|hljs|prettyprint|syntax/i;
+
+/** A block of code: a <pre> holding <code>, or marked as code by its or its wrapper's classes. Plain <pre> text (poems, output) is read. */
+function isCodeBlock(el: Element): boolean {
+  if (el.tagName !== 'PRE') return false;
+  return !!el.querySelector('code') || CODE_CLASS.test(el.className) || CODE_CLASS.test(el.parentElement?.className ?? '');
 }
 
 export interface CollectOptions {
@@ -190,15 +211,25 @@ const slideShown = (el: Element) => !(el as HTMLElement).hidden && !(el as HTMLE
  * The back is hidden (and its text aria-hidden) until the card is turned over.
  */
 function cardFrontOf(back: Element): HTMLElement | null {
-  if (!/^back\b/i.test(back.getAttribute('aria-label') ?? '')) return null;
-  const front = [...(back.parentElement?.children ?? [])].find((c) => c !== back && /^front\b/i.test(c.getAttribute('aria-label') ?? ''));
-  return (front as HTMLElement | undefined) ?? null;
+  const siblings = [...(back.parentElement?.children ?? [])].filter((c) => c !== back);
+  if (/^back\b/i.test(back.getAttribute('aria-label') ?? '')) {
+    return (siblings.find((c) => /^front\b/i.test(c.getAttribute('aria-label') ?? '')) as HTMLElement | undefined) ?? null;
+  }
+  // Sides named by class instead (Adapt-style builders, Google Skills: "ev-flip-card-item-back" next to "…-front").
+  const cls = [...back.classList].find((c) => CARD_BACK_CLASS.test(c));
+  if (!cls) return null;
+  const front = cls.replace(/back$/i, (b) => (b === 'BACK' ? 'FRONT' : b[0] === 'B' ? 'Front' : 'front'));
+  return (siblings.find((c) => c.classList.contains(front)) as HTMLElement | undefined) ?? null;
 }
+const CARD_BACK_CLASS = /card.*[-_]back$/i;
+const CARD_BACK_SELECTOR = '[aria-label^="back" i], [class*="card" i][class*="back" i]';
 const isCardBack = (el: Element) => !!cardFrontOf(el);
 /** The flip card back that `el` is in, if any. */
 function cardBackAround(el: Element): Element | null {
-  const back = el.closest('[aria-label^="back" i]');
-  return back && isCardBack(back) ? back : null;
+  for (let back = el.closest(CARD_BACK_SELECTOR); back; back = back.parentElement?.closest(CARD_BACK_SELECTOR) ?? null) {
+    if (isCardBack(back)) return back;
+  }
+  return null;
 }
 
 /** Panels hidden by a widget that the reader can open: read them, and reveal them when reading gets there. */
@@ -313,6 +344,12 @@ function collectParagraphs(root: Element, range?: Range, opts: CollectOptions = 
 
   const paragraphs: Paragraph[] = [];
   let cur: Paragraph | null = null;
+  // Code blocks on a page being read are said as "Code example." (a selection is read as selected).
+  const codeBlocks = new Set<Element>();
+  const inCode = (t: Node) => {
+    const pre = t.parentElement?.closest('pre');
+    return !!pre && codeBlocks.has(pre);
+  };
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
     acceptNode(n) {
       if (n.nodeType === Node.ELEMENT_NODE) {
@@ -330,15 +367,25 @@ function collectParagraphs(root: Element, range?: Range, opts: CollectOptions = 
         const st = styleOf(el);
         const hidden = st.hidden || (st.invisible && !insideOpened(el));
         if (el !== root && (el.matches(SKIP_SELECTOR) || isUnlikely(el) || hidden)) return NodeFilter.FILTER_REJECT;
+        if (!range && isCodeBlock(el)) {
+          codeBlocks.add(el);
+          return NodeFilter.FILTER_ACCEPT;
+        }
         return el.tagName === 'BR' ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
       }
       if (!n.nodeValue) return NodeFilter.FILTER_SKIP;
+      if (codeBlocks.size && inCode(n)) return NodeFilter.FILTER_SKIP;
       if (range && !range.intersectsNode(n)) return NodeFilter.FILTER_SKIP;
       return NodeFilter.FILTER_ACCEPT;
     },
   });
 
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (n.nodeType === Node.ELEMENT_NODE && codeBlocks.has(n as Element)) {
+      paragraphs.push({ block: n as Element, text: CODE_EXAMPLE, parts: [], code: true });
+      cur = null;
+      continue;
+    }
     if (n.nodeType === Node.ELEMENT_NODE && (n as Element).tagName !== 'BR') {
       // A tab panel or expandable section: its tab or title comes first, as a heading. A slide: just a new paragraph.
       const control = labelFor(n as Element);
@@ -420,7 +467,14 @@ function rangeFor(map: TextMap, start: number, end: number): Range {
   return r;
 }
 
-function segment(map: TextMap, out: Sentence[]) {
+function segment(map: TextMap | Paragraph, out: Sentence[]) {
+  if ('code' in map && map.code) {
+    // The whole block is highlighted while "Code example." is said; there are no words to follow.
+    const range = document.createRange();
+    range.selectNodeContents(map.block);
+    out.push({ text: CODE_EXAMPLE, range, words: [] });
+    return;
+  }
   const spans = mergeAbbreviationBreaks(
     map.text,
     [...sentSeg.segment(map.text)].map((s): [number, number] => [s.index, s.index + s.segment.length]),

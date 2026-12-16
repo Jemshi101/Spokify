@@ -3,6 +3,10 @@
 ## 0.16.1
 
 - **Lessons inside frames are read**: course sites such as Google Skills show the lesson in a frame from another site, and Spokify used to read only the menus around it, or say "Nothing to read here" for text selected in the lesson. Spokify now runs inside frames too. **Read page** reads the lesson frame when it holds the page's main text, and **Read selection**, the shortcut and the right-click menu read text selected inside a frame. Highlighting, the player, auto-scroll and saving as audio work in the frame, and a right-click inside a frame reads that frame.
+- **Whole lessons are read on Google Skills**: its lessons are built from sections that each carry their own ID and style number, so Spokify read only the section with the most text (sometimes just one tabs section) and skipped the rest. Sections are now matched without those IDs, and when one sits inside another (a tab inside a lesson section) the whole lesson is read. On the course tested, every page went from reading part of the lesson (as little as 9 of 54 lines) to all of it.
+- **Code blocks are skipped**: instead of reading code out symbol by symbol, Spokify says "Code example." and highlights the block, then carries on with the text after it. Code inside a sentence (like `output_schema`) is still read, and so is code you select and ask to have read. Plain preformatted text, such as a poem, is read as before.
+- **Flip cards marked by class names are read on both sides**: the backs of Google Skills flip cards were skipped (Spokify recognised only Rise's "Front of card" / "Back of card" labels).
+- Pages with nested lists of sections read more fully elsewhere too: the Python tutorial now includes its introduction and last section. Wikipedia, MDN, GitHub releases, The Verge, BBC News, Hacker News, React and web.dev read exactly as before.
 
 ## 0.16.0
 

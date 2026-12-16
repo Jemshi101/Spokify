@@ -68,6 +68,23 @@ const FRAMED_LESSON = `<!doctype html><html><head><title>Framed lesson</title></
 <p>The third paragraph closes the framed lesson with a short summary of what was covered.</p>
 </main></body></html>`;
 
+// A Google Skills lesson (Adapt-style builder): sections with their own ID class and numbered style, the
+// longest text inside a tabs section, and flip cards whose sides are marked by class names only.
+const EVOLVE = `<!doctype html><html><head><title>Evolve lesson</title></head><body><div class="ev-page"><div class="ev-page-inner">
+<div class="ev-region ev-article ev-article-style-12 a1b2c3d401"><div class="ev-block"><p>The evolve lesson opens with a short welcome that sets the scene for the course.</p></div></div>
+<div class="ev-region ev-article ev-article-style-3 a1b2c3d402"><div class="ev-block"><div class="ev-tabs">
+<div role="tablist"><div role="tab" id="et1" aria-selected="true" aria-controls="ep1">First tab</div><div role="tab" id="et2" aria-selected="false" aria-controls="ep2">Second tab</div></div>
+<div role="tabpanel" id="ep1" aria-labelledby="et1"><p>The first tab holds the longest text, with many details, examples, caveats, and notes, so it scores highest, by far, on the page, and it goes on, and on, with commas, to make sure of it.</p></div>
+<div role="tabpanel" id="ep2" aria-labelledby="et2" hidden><p>The second tab explains the rest of the topic in a few words.</p></div>
+</div></div></div>
+<div class="ev-region ev-article ev-article-style-10 a1b2c3d403"><div class="ev-block"><h2>Flip cards section</h2>
+<div class="ev-flip-card-item" role="button" tabindex="0"><div class="ev-flip-card-item-front"><p>Front of the evolve card</p></div>
+<div class="ev-flip-card-item-back" style="transform: rotateY(-180deg)"><div aria-hidden="true"><p>The back of the evolve card is read as well.</p></div></div></div>
+<p>The closing section wraps up the evolve lesson.</p>
+<pre><code class="language-python">agent = LlmAgent(name="assistant", instruction="Be helpful")</code></pre>
+<p>After the code, the lesson ends.</p></div></div>
+</div></div></body></html>`;
+
 const COURSE = `<!doctype html><html><head><title>Lesson</title><style>html,body{margin:0;height:100%;overflow:hidden}#scroller{height:100%;overflow:auto}.gap{height:1600px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}</style></head><body>
 <header class="bar"><h1>Introduction to agents</h1></header>
 <div id="scroller"><main><div class="lesson">
@@ -143,6 +160,7 @@ const server = http
     if (req.url === '/course') return res.writeHead(200, { 'content-type': 'text/html' }).end(COURSE);
     if (req.url === '/framed') return res.writeHead(200, { 'content-type': 'text/html' }).end(FRAMED(server.address().port));
     if (req.url === '/framed-lesson') return res.writeHead(200, { 'content-type': 'text/html' }).end(FRAMED_LESSON);
+    if (req.url === '/evolve') return res.writeHead(200, { 'content-type': 'text/html' }).end(EVOLVE);
     if (req.url === '/releases') return res.writeHead(200, { 'content-type': 'text/html' }).end(RELEASES);
     if (req.url === '/gdoc') return res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(GDOC);
     if (req.url === '/long.pdf') return res.writeHead(200, { 'content-type': 'application/pdf', 'access-control-allow-origin': '*' }).end(longPdfBytes);
@@ -762,6 +780,20 @@ try {
     check('text selected inside the frame is read', ss[0] === 'This second paragraph is the one the test selects.' && ss.length === 2, JSON.stringify(ss));
     await call({ type: 'host', payload: { type: 'stop' } });
     await lessonFrame.evaluate(() => getSelection().removeAllRanges());
+
+    // Google Skills' lesson builder: every section is read, not just the tabs section with the most text.
+    const eSegs = segsOf();
+    await page.goto(`${base}/evolve`);
+    await call({ type: 'extract', mode: 'page', tabId });
+    const es = await Promise.race([eSegs, sleep(30000).then(() => [])]);
+    const want = ['The evolve lesson opens', 'The first tab holds', 'The second tab explains', 'Front of the evolve card', 'The back of the evolve card', 'The closing section'];
+    check('a lesson whose sections have ID classes is read whole, with tabs and class-named flip card backs',
+      want.every((w) => es.some((t) => t.startsWith(w))), JSON.stringify(want.filter((w) => !es.some((t) => t.startsWith(w)))));
+    const codeAt = es.indexOf('Code example.');
+    check('a code block is said as "Code example." in its place, not read out',
+      codeAt > 0 && es[codeAt - 1].startsWith('The closing section') && es[codeAt + 1] === 'After the code, the lesson ends.' && !es.some((t) => /LlmAgent|instruction=/.test(t)),
+      JSON.stringify(es.slice(Math.max(0, codeAt - 1), codeAt + 2)));
+    await call({ type: 'host', payload: { type: 'stop' } });
   }
 
   // --- e-learning style page: headings read, hidden accordion text skipped, inner panel scrolls along
