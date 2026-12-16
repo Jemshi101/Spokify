@@ -1,4 +1,5 @@
 import { cleanPronunciations, type Pronunciation } from './pronounce';
+import { DEFAULT_HIGHLIGHT, DEFAULT_HIGHLIGHT_COLORS, HIGHLIGHT_PRESETS, cleanColors, type HighlightColors } from './highlight';
 
 export type EngineId ='webgpu-fp32' | 'wasm-q8' | 'piper' | 'supertonic';
 /**
@@ -21,6 +22,10 @@ export interface Settings {
   hoverPlay: boolean;
   /** While a page is being read, Space pauses and resumes (instead of scrolling) outside text fields and controls. */
   spacePause: boolean;
+  /** Read-along highlight colors: a preset id (src/shared/highlight.ts) or 'custom'. */
+  highlight: string;
+  /** The colors used when `highlight` is 'custom'. */
+  highlightCustom: HighlightColors;
   /** speechSynthesis voiceURI for lite mode ('' = browser default English voice). */
   systemVoice: string;
   speed: number;
@@ -46,6 +51,8 @@ export const DEFAULT_SETTINGS: Settings = {
   selectionButton: true,
   hoverPlay: true,
   spacePause: false,
+  highlight: DEFAULT_HIGHLIGHT,
+  highlightCustom: DEFAULT_HIGHLIGHT_COLORS,
   systemVoice: '',
   speed: 1,
   volume: 1,
@@ -182,6 +189,8 @@ export async function loadSettings(): Promise<Settings> {
   if (!['short', 'medium', 'long'].includes(s.summaryLength)) s.summaryLength = DEFAULT_SETTINGS.summaryLength;
   s.pronunciations = cleanPronunciations(s.pronunciations);
   s.volume = clampVolume(s.volume);
+  if (s.highlight !== 'custom' && !HIGHLIGHT_PRESETS.some((p) => p.id === s.highlight)) s.highlight = DEFAULT_HIGHLIGHT;
+  s.highlightCustom = cleanColors(s.highlightCustom);
   return s;
 }
 

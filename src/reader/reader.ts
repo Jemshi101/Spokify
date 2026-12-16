@@ -2,12 +2,15 @@
 // highlighting, word timing, the floating player, and resume-where-you-left-off.
 import { extractPage, reveal, type Sentence } from './extract';
 import { Player } from './player';
-import { SummaryPanel } from './summaryPanel';
+import { SummaryPanel, setSummaryHighlight } from './summaryPanel';
+import { highlightColors, highlightCss } from '../shared/highlight';
 import { openAudioDialog } from './audioDialog';
 import { STARTING_MESSAGE, browserAi, downloadModel, stateMessage, summarize, summaryState } from '../shared/summarize';
 import { SelectionButton } from './selectionButton';
 import { HoverPlay } from './hoverPlay';
-import { PIPER_VOICES, SUPERTONIC_VOICES, VOICES, clampVolume, loadSettings, onSettingsChanged, saveSettings, stepSpeed } from '../shared/settings';
+import {
+  DEFAULT_SETTINGS, PIPER_VOICES, SUPERTONIC_VOICES, VOICES, clampVolume, loadSettings, onSettingsChanged, saveSettings, stepSpeed, type Settings,
+} from '../shared/settings';
 import { sortedSystemVoices, voiceLabel } from '../host/voices';
 import type { SpeechSegment, TabEvent } from '../shared/messages';
 import { loadPosition, savePosition, clearPosition } from './positions';
@@ -129,12 +132,18 @@ export function createReader(opts: ReaderOptions) {
     if (!s.hoverPlay) hoverPlay.hide();
   });
 
+  // Highlight colors come from the settings and change live (Settings → Reading → Highlight colors).
   const style = document.createElement('style');
-  style.textContent = `
-    ::highlight(tts-sentence) { background-color: rgba(255, 213, 79, 0.3); }
-    ::highlight(tts-word) { background-color: rgba(255, 179, 0, 0.85); color: #111; }
-    ::highlight(tts-hover) { background-color: rgba(122, 167, 255, 0.18); text-decoration: underline 2px rgba(255, 179, 0, 0.9); }`;
+  style.dataset.spokify = 'highlight';
+  const paint = (s: Pick<Settings, 'highlight' | 'highlightCustom'>) => {
+    const css = highlightCss(highlightColors(s.highlight, s.highlightCustom));
+    style.textContent = css;
+    setSummaryHighlight(css);
+  };
+  paint(DEFAULT_SETTINGS);
   (document.head || document.documentElement).appendChild(style);
+  loadSettings().then(paint);
+  onSettingsChanged(paint);
 
   // ---------- reading ----------
 

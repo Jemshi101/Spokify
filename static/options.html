@@ -38,6 +38,18 @@
   .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
   .note { color: var(--muted); font-size: 13px; margin-top: 6px; }
   .note[hidden] { display: none; }
+  h3 { font-size: 14px; margin: 20px 0 8px; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+  .swatch { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 10px; min-width: 84px; border-radius: 10px; font-size: 12px; }
+  .swatch[aria-checked=true] { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+  .swatch .chip { font-size: 13px; padding: 2px 4px; border-radius: 4px; background: #fff; color: #1d1d1f; white-space: nowrap; }
+  .swatch .chip b { font-weight: 600; border-radius: 3px; padding: 0 2px; }
+  .hlCustom { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 12px; }
+  .hlCustom[hidden] { display: none; }
+  .hlCustom label { display: flex; align-items: center; gap: 6px; font-weight: normal; margin: 0; }
+  .hlCustom input[type=color] { width: 36px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: none; cursor: pointer; }
+  .hlPreview { margin: 12px 0 0; padding: 12px 14px; max-width: 560px; border-radius: 8px; background: #fff; color: #1d1d1f; border: 1px solid var(--line); line-height: 1.7; }
+  .hlPreview span, .hlPreview b { border-radius: 3px; }
   #aiStatus { padding: 10px 12px; border-radius: 8px; background: var(--btn); }
   #aiStatus[data-state=unsupported], #aiStatus[data-state=unavailable] { color: var(--warn); }
   .track { height: 4px; max-width: 420px; background: var(--line); border-radius: 2px; overflow: hidden; margin-top: 10px; }
@@ -129,6 +141,17 @@
     <label class="check"><input type="checkbox" id="hoverBtn"> While reading, show a play button next to the sentence I hover, to continue from there</label>
     <label class="check"><input type="checkbox" id="spaceKey"> While reading, Space pauses and resumes (instead of scrolling the page). Not in text fields, buttons or videos; Alt+Shift+P works too</label>
     <p class="note">Tip: Alt+click a paragraph to start reading from there.</p>
+
+    <h3 id="highlight">Highlight colors</h3>
+    <div id="hlPresets" class="swatches" role="radiogroup" aria-label="Highlight colors"></div>
+    <div id="hlCustom" class="hlCustom" hidden>
+      <label><input type="color" id="hlSentence"> Sentence</label>
+      <label><input type="color" id="hlWord"> Word</label>
+      <label><input type="color" id="hlText"> Word text</label>
+      <button id="hlReset" type="button">Copy the last ready-made combo</button>
+    </div>
+    <p id="hlPreview" class="hlPreview" aria-label="Preview"></p>
+    <p class="note">Changes apply right away, also to a page that is being read.</p>
   </section>
 
   <section id="summaries">

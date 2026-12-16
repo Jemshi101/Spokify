@@ -4,6 +4,7 @@ import { STARTING_MESSAGE, browserAi, downloadModel, stateMessage, summaryState 
 import { MAX_PRONUNCIATIONS, cleanPronunciations, type Pronunciation } from '../shared/pronounce';
 import { clock, deleteAudio, downloadAudio, getAudio, listAudio, sizeLabel } from '../shared/library';
 import { PAGE_KEYS, pageKeyText } from '../shared/shortcuts';
+import { HIGHLIGHT_PRESETS, SENTENCE_ALPHA, WORD_ALPHA, highlightColors, rgba, type HighlightColors } from '../shared/highlight';
 import { $, bindVoiceControls } from '../popup/voiceControls';
 
 const sw = (msg: object) => chrome.runtime.sendMessage({ target: 'sw', ...msg });
@@ -256,9 +257,80 @@ async function saved() {
   await render();
 }
 
+/** Highlight colors: a ready-made combo or your own three colors, with a preview of a sentence being read. */
+async function highlightColorsSection() {
+  let s = await loadSettings();
+  const options = [...HIGHLIGHT_PRESETS, { id: 'custom', label: 'Custom', colors: s.highlightCustom }];
+
+  // A small sample: the sentence tint with one word highlighted, in the given colors.
+  const sample = (c: HighlightColors, text: [string, string, string]) => {
+    const wrap = document.createElement('span');
+    const sentence = wrap.appendChild(document.createElement('span'));
+    sentence.style.background = rgba(c.sentence, SENTENCE_ALPHA);
+    sentence.append(text[0]);
+    const word = sentence.appendChild(document.createElement('b'));
+    word.style.background = rgba(c.word, WORD_ALPHA);
+    word.style.color = c.text;
+    word.textContent = text[1];
+    sentence.append(text[2]);
+    return wrap;
+  };
+
+  const render = () => {
+    const colors = highlightColors(s.highlight, s.highlightCustom);
+    $('hlPresets').innerHTML = '';
+    for (const o of options) {
+      const b = $('hlPresets').appendChild(document.createElement('button'));
+      b.type = 'button';
+      b.className = 'swatch';
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', String(o.id === s.highlight));
+      b.dataset.id = o.id;
+      const chip = b.appendChild(document.createElement('span'));
+      chip.className = 'chip';
+      chip.appendChild(sample(o.id === 'custom' ? s.highlightCustom : o.colors, ['Read ', 'aloud', '']));
+      b.append(o.label);
+      b.onclick = () => choose(o.id);
+    }
+    $('hlCustom').hidden = s.highlight !== 'custom';
+    $<HTMLInputElement>('hlSentence').value = s.highlightCustom.sentence;
+    $<HTMLInputElement>('hlWord').value = s.highlightCustom.word;
+    $<HTMLInputElement>('hlText').value = s.highlightCustom.text;
+    $('hlPreview').innerHTML = '';
+    $('hlPreview').append('Spokify reads the page aloud. ');
+    $('hlPreview').appendChild(sample(colors, ['This sentence is being read, and this ', 'word', ' is being spoken.']));
+    $('hlPreview').append(' The next sentence waits its turn.');
+  };
+
+  // The last ready-made combo picked, for "Start from the current combo" in Custom.
+  let lastPreset = s.highlight === 'custom' ? HIGHLIGHT_PRESETS[0].id : s.highlight;
+  const choose = async (id: string) => {
+    if (id !== 'custom') lastPreset = id;
+    s = await saveSettings({ highlight: id });
+    render();
+  };
+  // The preview follows the picker at once; saving waits for a pause, since dragging a color picker
+  // fires many changes a second and synced settings allow only so many writes a minute.
+  let saveTimer = 0;
+  const setCustom = (patch: Partial<HighlightColors>) => {
+    s = { ...s, highlight: 'custom', highlightCustom: { ...s.highlightCustom, ...patch } };
+    options[options.length - 1].colors = s.highlightCustom;
+    render();
+    clearTimeout(saveTimer);
+    saveTimer = window.setTimeout(() => saveSettings({ highlight: 'custom', highlightCustom: s.highlightCustom }), 300);
+  };
+  // `input` fires while dragging in the color picker: update live.
+  $('hlSentence').oninput = () => setCustom({ sentence: $<HTMLInputElement>('hlSentence').value });
+  $('hlWord').oninput = () => setCustom({ word: $<HTMLInputElement>('hlWord').value });
+  $('hlText').oninput = () => setCustom({ text: $<HTMLInputElement>('hlText').value });
+  // Copy the last ready-made combo into Custom to tweak it.
+  $('hlReset').onclick = () => setCustom(highlightColors(lastPreset));
+  render();
+}
+
 async function init() {
   about();
-  await Promise.all([voices(), pronunciation(), saved(), summaries(), shortcuts(), storage()]);
+  await Promise.all([voices(), pronunciation(), saved(), summaries(), shortcuts(), storage(), highlightColorsSection()]);
   const target = location.hash && document.getElementById(location.hash.slice(1));
   if (target) {
     target.scrollIntoView({ block: 'start' });

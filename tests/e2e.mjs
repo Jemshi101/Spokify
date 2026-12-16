@@ -862,6 +862,23 @@ try {
     const saved = await waitFor(async () => (await ext.evaluate(() => chrome.storage.sync.get('settings'))).settings?.summaryLength === 'short', 5000);
     check('settings page shows the AI status and shortcuts, and saves changes', !!ai && shortcuts >= 11 && pageKeys === 5 && !!saved,
       `${shortcuts} shortcuts, ${pageKeys} page keys, AI: "${ai?.slice(0, 50)}…"`);
+
+    // Highlight colors: a ready-made combo, then a custom color, reach an open page at once.
+    const pageCss = () => page.evaluate(() => document.querySelector('style[data-spokify="highlight"]')?.textContent ?? '');
+    await opt.click('.swatch[data-id="sky"]');
+    const skySaved = await waitFor(async () => (await ext.evaluate(() => chrome.storage.sync.get('settings'))).settings?.highlight === 'sky', 5000);
+    const skyOnPage = await waitFor(async () => (await pageCss()).includes('rgba(30, 136, 229, 0.85)'), 5000);
+    await opt.evaluate(() => {
+      const input = document.getElementById('hlWord');
+      input.value = '#123456';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const customOnPage = await waitFor(async () => (await pageCss()).includes('rgba(18, 52, 86, 0.85)'), 5000);
+    const customShown = await opt.evaluate(() => !document.getElementById('hlCustom').hidden && document.querySelector('.swatch[data-id="custom"]').getAttribute('aria-checked') === 'true');
+    check('highlight colors: a ready-made combo and a custom color apply to an open page', !!skySaved && !!skyOnPage && !!customOnPage && customShown,
+      JSON.stringify({ skySaved, skyOnPage, customOnPage, customShown, css: (await pageCss()).slice(0, 90) }));
+    await opt.click('.swatch[data-id="amber"]');
+    await waitFor(async () => (await pageCss()).includes('rgba(255, 179, 0, 0.85)'), 5000);
     await opt.close();
 
     // Opened from the right-click menu with the selected word: type how to say it, Add.

@@ -1,6 +1,16 @@
 // The AI summary panel on the page: the summary as it streams in, with Read aloud / Copy / Close.
 // Closed shadow root, isolated from page CSS (like the player).
 import { parseSummary } from '../shared/summarize';
+import { DEFAULT_HIGHLIGHT_COLORS, highlightCss } from '../shared/highlight';
+
+let highlightCssNow = highlightCss(DEFAULT_HIGHLIGHT_COLORS);
+const highlightStyles = new Set<HTMLStyleElement>();
+
+/** The highlight colors for summary panels, now and later (Settings → Reading → Highlight colors). */
+export function setSummaryHighlight(css: string) {
+  highlightCssNow = css;
+  for (const s of highlightStyles) s.textContent = css;
+}
 
 export interface SummaryPanelCallbacks {
   /** Read the summary aloud; `body` holds its text. */
@@ -57,8 +67,6 @@ export class SummaryPanel {
         .body p { margin:0 0 8px } .body ul { margin:0 0 8px; padding-left:20px } .body li { margin:0 0 6px }
         .note { padding:6px 14px 0; font-size:11px; opacity:.6 }
         footer { display:flex; gap:6px; padding:10px 14px 12px }
-        ::highlight(tts-sentence) { background-color: rgba(255, 213, 79, 0.25); }
-        ::highlight(tts-word) { background-color: rgba(255, 179, 0, 0.85); color: #111; }
       </style>
       <section class="s" role="dialog" aria-label="Summary">
         <header>
@@ -99,6 +107,11 @@ export class SummaryPanel {
     });
     this.el.action.addEventListener('click', () => this.actionFn?.());
     root.addEventListener('keydown', (e) => (e as KeyboardEvent).key === 'Escape' && this.close());
+    // The read-along highlight inside the panel (a shadow root doesn't see the page's ::highlight rules).
+    const hl = document.createElement('style');
+    hl.textContent = highlightCssNow;
+    highlightStyles.add(hl);
+    root.appendChild(hl);
     document.documentElement.appendChild(host);
     this.host = host;
   }

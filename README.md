@@ -61,7 +61,8 @@ The store zip is `dist/` without the manifest `key` (the Chrome Web Store reject
   - **Chrome / Edge 138+**: Gemini Nano in Chrome, Phi in Edge. The browser downloads the model the first time (the panel and settings page have a Download button).
   - **Opera**: Opera's **Web AI** (preview since October 2026; Gemma, or Apple's on-device model on Macs) provides the same API. It is off by default: Settings → **Web AI API** → **Enable Web AI API**, which installs Opera's inference engine and models. Macs with Apple silicon and 64-bit Windows only. Until it's on, the panel explains how to turn it on.
   - Firefox and other browsers offer no model; the panel says so.
-- **Settings page** (popup → **All settings**): voice with a sample, speed, reading buttons, AI summaries (model status and download, style, length), shortcuts, storage, version
+- **Highlight colors**: Settings → Reading → **Highlight colors**: Amber (default), Sky, Mint, Rose, Lavender, High contrast, or **Custom** (pick the sentence, word and word-text colors), with a preview; applies at once, even mid-read
+- **Settings page** (popup → **All settings**): voice with a sample, speed, reading buttons, highlight colors, AI summaries (model status and download, style, length), shortcuts, storage, version
 
 First use downloads the voice (Kokoro ~330 MB, or a Piper voice ~63 MB; cached afterwards); the welcome page does this with a progress bar.
 
