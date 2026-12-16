@@ -29,7 +29,9 @@ export interface ReaderOptions {
 type ExtractCmd =
   | { type: 'extract' | 'summarize' | 'collect'; mode: 'page' | 'selection' | 'auto' }
   | { type: 'extract'; mode: 'restart' }
-  | { type: 'audioPanel'; job: string };
+  | { type: 'audioPanel'; job: string }
+  /** How much there is to read here (the service worker picks which frame of a tab to read). */
+  | { type: 'probe' };
 
 const hasSelection = () => (getSelection()?.toString().trim().length ?? 0) >= 3;
 
@@ -521,6 +523,9 @@ export function createReader(opts: ReaderOptions) {
       case 'audioPanel':
         openAudioDialog(msg.job);
         respond({ ok: true });
+        return;
+      case 'probe':
+        respond({ chars: opts.extract('page').reduce((n, s) => n + s.text.length, 0) });
         return;
       case 'sentence':
         player.setPaused(false);

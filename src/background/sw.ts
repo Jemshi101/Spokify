@@ -1,6 +1,7 @@
 // Service worker: starts the audio host, relays messages, owns menus, shortcuts and tab lifecycle.
 import { loadSettings, olderThan, saveSettings, stepSpeed } from '../shared/settings';
 import { parseDocUrl } from '../docs/gdoc';
+import { chooseFrame, isLargeFrame, probeFrame, type FrameMode, type FrameProbe } from '../shared/frames';
 import type { HostCommand, SpeechSegment } from '../shared/messages';
 
 const HOST_URL = 'host.html';
@@ -70,14 +71,44 @@ function withTimeout<T>(p: Promise<T>, ms: number, message: string): Promise<T> 
   );
 }
 
-async function sendToTab(tabId: number, payload: unknown) {
+/** Sends to the content script in one frame of a tab (every frame has one: 0 is the page itself). */
+async function sendToTab(tabId: number, payload: unknown, frameId = 0) {
   try {
-    return await chrome.tabs.sendMessage(tabId, payload);
+    return await chrome.tabs.sendMessage(tabId, payload, { frameId });
   } catch {
     // Tab was open before the extension loaded: inject the content script, then retry.
-    await chrome.scripting.executeScript({ target: { tabId }, files: ['content.js'] });
-    return chrome.tabs.sendMessage(tabId, payload);
+    await chrome.scripting.executeScript({ target: { tabId, frameIds: [frameId] }, files: ['content.js'] });
+    return chrome.tabs.sendMessage(tabId, payload, { frameId });
   }
+}
+
+/**
+ * The frame a command should go to: the one with the selection, or a large frame holding the page's
+ * main text (a course lesson in an iframe). Pages Spokify can't script keep the top frame.
+ */
+async function pickFrame(tabId: number, mode: FrameMode): Promise<{ frameId: number; mode: FrameMode }> {
+  // One frame, or none we may script: the page itself decides, as before frames were read.
+  const asBefore = { frameId: 0, mode };
+  let frames: FrameProbe[];
+  try {
+    const results = await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, func: probeFrame });
+    frames = results.filter((r) => r.result).map((r) => ({ frameId: r.frameId, chars: -1, ...(r.result as ReturnType<typeof probeFrame>) }));
+  } catch {
+    return asBefore;
+  }
+  const top = frames.find((f) => f.top);
+  if (!top || frames.length === 1) return asBefore;
+  // Measure the text only where it can matter: the top page and frames large enough to be the lesson.
+  const large = frames.filter((f) => isLargeFrame(f, top));
+  if (large.length && mode !== 'selection') {
+    await Promise.all(
+      [top, ...large].map(async (f) => {
+        const r = (await withTimeout(sendToTab(tabId, { type: 'probe' }, f.frameId), 3000, 'probe').catch(() => null)) as { chars?: number } | null;
+        f.chars = r?.chars ?? -1;
+      }),
+    );
+  }
+  return chooseFrame(frames, mode);
 }
 
 async function activeTabId() {
@@ -88,9 +119,9 @@ async function activeTabId() {
 
 const stripHash = (u?: string) => (u ?? '').split('#')[0];
 
-/** Sends to a tab's content script and to extension pages in that tab (the PDF viewer). */
-function deliverToTab(tabId: number, payload: unknown) {
-  chrome.tabs.sendMessage(tabId, payload).catch(() => {});
+/** Sends to the content script in one frame of a tab and to extension pages in that tab (the PDF viewer). */
+function deliverToTab(tabId: number, payload: unknown, frameId = 0) {
+  chrome.tabs.sendMessage(tabId, payload, { frameId }).catch(() => {});
   chrome.runtime.sendMessage({ target: 'tab', tabId, payload }).catch(() => {});
 }
 
@@ -125,20 +156,28 @@ async function openPdf(tabId: number | undefined, url: string, start: ViewerStar
   else await chrome.tabs.update(tabId, { url: viewer });
 }
 
-async function setReadingTab(tabId: number | null, url?: string) {
-  await chrome.storage.session.set({ reading: tabId == null ? null : { tabId, url: stripHash(url) } });
+/** The tab being read, its top page's URL (to notice navigation) and the frame being read in it. */
+interface Reading {
+  tabId: number;
+  url: string;
+  frameId: number;
 }
 
-async function readingTab(): Promise<{ tabId: number; url: string } | null> {
-  return ((await chrome.storage.session.get('reading')).reading as { tabId: number; url: string } | null) ?? null;
+async function setReadingTab(tabId: number | null, url?: string, frameId = 0) {
+  await chrome.storage.session.set({ reading: tabId == null ? null : { tabId, url: stripHash(url), frameId } });
+}
+
+async function readingTab(): Promise<Reading | null> {
+  const r = (await chrome.storage.session.get('reading')).reading as Reading | null;
+  return r ? { ...r, frameId: r.frameId ?? 0 } : null;
 }
 
 /** Sends a read or summarize command to the tab's reader, opening our PDF / Google Docs reader when needed. */
-async function toReader(msg: { tabId?: number; mode: string }, start: ViewerStart) {
+async function toReader(msg: { tabId?: number; frameId?: number; mode: FrameMode }, start: ViewerStart) {
   const tabId: number = msg.tabId ?? (await activeTabId());
   const tab = await chrome.tabs.get(tabId);
-  const cmd = { type: start === 'summarize' ? 'summarize' : start === 'save' ? 'collect' : 'extract', mode: msg.mode };
-  if (isViewer(tab.url)) return chrome.runtime.sendMessage({ target: 'tab', tabId, payload: cmd });
+  const type = start === 'summarize' ? 'summarize' : start === 'save' ? 'collect' : 'extract';
+  if (isViewer(tab.url)) return chrome.runtime.sendMessage({ target: 'tab', tabId, payload: { type, mode: msg.mode } });
   if (parseDocUrl(tab.url)) {
     await openDoc(tab, start);
     return { ok: true, docs: true };
@@ -148,7 +187,9 @@ async function toReader(msg: { tabId?: number; mode: string }, start: ViewerStar
     return { ok: true, pdf: true };
   }
   try {
-    return await withTimeout(sendToTab(tabId, cmd), EXTRACT_TIMEOUT_MS, "the page didn't respond. Reload it and try again.");
+    // A right-click names its frame; otherwise find the frame with the selection or the lesson.
+    const target = msg.frameId != null ? { frameId: msg.frameId, mode: msg.mode } : await pickFrame(tabId, msg.mode);
+    return await withTimeout(sendToTab(tabId, { type, mode: target.mode }, target.frameId), EXTRACT_TIMEOUT_MS, "the page didn't respond. Reload it and try again.");
   } catch (e) {
     // Chrome's built-in PDF viewer can't be scripted: reopen the PDF in ours.
     if (tab.url && (await looksLikePdf(tab.url))) {
@@ -164,7 +205,11 @@ const handlers: Record<string, (msg: any, sender: chrome.runtime.MessageSender) 
   async read(msg, sender) {
     const tabId = sender.tab?.id;
     if (tabId == null) throw new Error('read must come from a tab');
-    await setReadingTab(tabId, sender.tab?.url);
+    const frameId = sender.frameId ?? 0;
+    // Reading moves to another frame of the same tab: the old frame won't hear the host stop it.
+    const before = await readingTab();
+    if (before?.tabId === tabId && before.frameId !== frameId) deliverToTab(tabId, { type: 'stopped' }, before.frameId);
+    await setReadingTab(tabId, sender.tab?.url, frameId);
     return toHost({ type: 'read', tabId, segments: msg.segments, startAt: msg.startAt, title: msg.title, settings: await loadSettings() });
   },
   // From the content script: text the page loaded while being read.
@@ -181,14 +226,15 @@ const handlers: Record<string, (msg: any, sender: chrome.runtime.MessageSender) 
   // on the page (it starts the export). Pages that won't show it get the dialog in a tab of its own.
   async saveAudio(msg) {
     const tabId: number = msg.tabId ?? (await activeTabId());
-    const r = (await toReader({ tabId, mode: msg.mode }, 'save')) as { segments?: SpeechSegment[]; title?: string; mode?: string; pdf?: boolean; docs?: boolean };
+    const r = (await toReader({ tabId, frameId: msg.frameId, mode: msg.mode }, 'save')) as { segments?: SpeechSegment[]; title?: string; mode?: string; pdf?: boolean; docs?: boolean };
     if (!r?.segments) return r; // a PDF or Google Doc opens in our reader first, which then asks again
     if (!r.segments.length) return { ok: false, count: 0 };
     const tab = await chrome.tabs.get(tabId);
     const job = `export-${Date.now()}`;
     await chrome.storage.session.set({ [job]: { segments: r.segments, title: r.title ?? '', pageUrl: isViewer(tab.url) ? '' : (tab.url ?? '') } });
     const panel = { type: 'audioPanel', job };
-    const shown = await (isViewer(tab.url) ? chrome.runtime.sendMessage({ target: 'tab', tabId, payload: panel }) : chrome.tabs.sendMessage(tabId, panel)).catch(() => null);
+    // The dialog goes on the top page, even when the text came from a frame in it.
+    const shown = await (isViewer(tab.url) ? chrome.runtime.sendMessage({ target: 'tab', tabId, payload: panel }) : chrome.tabs.sendMessage(tabId, panel, { frameId: 0 })).catch(() => null);
     if (!shown?.ok) await chrome.tabs.create({ url: chrome.runtime.getURL(`audio-panel.html?job=${job}`), index: tab.index + 1, openerTabId: tabId });
     return { ok: true, count: r.segments.length };
   },
@@ -196,10 +242,13 @@ const handlers: Record<string, (msg: any, sender: chrome.runtime.MessageSender) 
     await chrome.tabs.create({ url: chrome.runtime.getURL(`options.html${msg.section ? `#${msg.section}` : ''}`) });
   },
   async toTab(msg) {
+    // Only the frame being read gets the reading events.
+    const r = await readingTab();
+    const frameId = r && r.tabId === msg.tabId ? r.frameId : 0;
     if (msg.payload.type === 'ended' || msg.payload.type === 'stopped') {
-      if ((await readingTab())?.tabId === msg.tabId) await setReadingTab(null);
+      if (r?.tabId === msg.tabId) await setReadingTab(null);
     }
-    deliverToTab(msg.tabId, msg.payload);
+    deliverToTab(msg.tabId, msg.payload, frameId);
   },
   // The player's tooltips: the global shortcuts as set now (content scripts can't read chrome.commands).
   async shortcuts() {
@@ -320,5 +369,6 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
   const id = String(info.menuItemId);
   const mode = id.endsWith('selection') ? 'selection' : 'page';
   const handler = id.startsWith('summarize') ? handlers.summarize : id.startsWith('save') ? handlers.saveAudio : handlers.extract;
-  handler({ mode, tabId: tab.id }, {}).catch(console.warn);
+  // Read the frame that was right-clicked (a lesson in an iframe), not always the page around it.
+  handler({ mode, tabId: tab.id, frameId: info.frameId ?? 0 }, {}).catch(console.warn);
 });

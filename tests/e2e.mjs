@@ -56,6 +56,18 @@ ${[
 // ARIA tabs and an ARIA carousel: closed tabs and hidden slides are read too, and switched to when reading
 // reaches them, flip cards (also stacked in a carousel) are read front then back and turned over, and an ARIA accordion section is read (title first) and expanded. The takeaway has double spaces in its HTML (word highlights must not shift).
 const deep = (html) => '<div><div><div class="row"><div class="col"><div class="view"><div>' + html + '</div></div></div></div></div></div>';
+// A course site that shows the lesson in an iframe from another site (127.0.0.1 vs localhost), like Google Skills.
+const FRAMED = (port) => `<!doctype html><html><head><title>Course wrapper</title><style>body{margin:0}iframe{border:0;width:95vw;height:85vh}</style></head><body>
+<nav><a href="#">Dashboard</a> <a href="#">Catalog</a> <a href="#">Help</a></nav>
+<iframe src="http://127.0.0.1:${port}/framed-lesson" title="Lesson"></iframe>
+<footer><a href="#">Terms</a> <a href="#">Privacy</a></footer></body></html>`;
+const FRAMED_LESSON = `<!doctype html><html><head><title>Framed lesson</title></head><body><main>
+<h1>Framed lesson title</h1>
+<p>The framed lesson explains how agents follow instructions. It is shown inside a frame from another site.</p>
+<p id="sel">This second paragraph is the one the test selects. Reading the selection starts here.</p>
+<p>The third paragraph closes the framed lesson with a short summary of what was covered.</p>
+</main></body></html>`;
+
 const COURSE = `<!doctype html><html><head><title>Lesson</title><style>html,body{margin:0;height:100%;overflow:hidden}#scroller{height:100%;overflow:auto}.gap{height:1600px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}</style></head><body>
 <header class="bar"><h1>Introduction to agents</h1></header>
 <div id="scroller"><main><div class="lesson">
@@ -129,6 +141,8 @@ const server = http
   .createServer((req, res) => {
     if (req.url === '/lazy') return res.writeHead(200, { 'content-type': 'text/html' }).end(LAZY);
     if (req.url === '/course') return res.writeHead(200, { 'content-type': 'text/html' }).end(COURSE);
+    if (req.url === '/framed') return res.writeHead(200, { 'content-type': 'text/html' }).end(FRAMED(server.address().port));
+    if (req.url === '/framed-lesson') return res.writeHead(200, { 'content-type': 'text/html' }).end(FRAMED_LESSON);
     if (req.url === '/releases') return res.writeHead(200, { 'content-type': 'text/html' }).end(RELEASES);
     if (req.url === '/gdoc') return res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(GDOC);
     if (req.url === '/long.pdf') return res.writeHead(200, { 'content-type': 'application/pdf', 'access-control-allow-origin': '*' }).end(longPdfBytes);
@@ -716,6 +730,38 @@ try {
     const rs = await Promise.race([relSegs, sleep(30000).then(() => [])]);
     check('lists of entries (e.g. GitHub releases) are read from the first entry', rs[0] === 'Releases' && rs[1] === 'Version three' && rs.includes('Version one'), JSON.stringify(rs.slice(0, 3)));
     await call({ type: 'host', payload: { type: 'stop' } });
+  }
+
+  // --- a lesson in an iframe from another site (Google Skills): read the frame, highlight in it, read a selection in it
+  {
+    await setSettings({ engine: 'system', voice: 'af_heart', speed: 2 });
+    const fSegs = segsOf();
+    await page.goto(`${base}/framed`);
+    await page.bringToFront();
+    const lessonFrame = await waitFor(() => page.frames().find((f) => f.url().includes('/framed-lesson')), 10000);
+    await lessonFrame.waitForSelector('#sel');
+    await sleep(500); // the frame's content script starts at document_idle
+    await call({ type: 'extract', mode: 'auto', tabId });
+    const fs = await Promise.race([fSegs, sleep(30000).then(() => [])]);
+    const lit = await waitFor(() => lessonFrame.evaluate(() => (CSS.highlights.get('tts-sentence') ? [...CSS.highlights.get('tts-sentence')][0].toString() : '')), 15000);
+    const topLit = await page.evaluate(() => CSS.highlights.get('tts-sentence')?.size ?? 0);
+    check('a lesson in a frame from another site is read and highlighted in the frame', fs[0] === 'Framed lesson title' && fs.length >= 5 && !fs.some((t) => /Dashboard|Privacy/.test(t)) && !!lit && !topLit,
+      JSON.stringify({ first: fs.slice(0, 2), count: fs.length, lit, topLit }));
+    await call({ type: 'host', payload: { type: 'stop' } });
+    await sleep(500);
+
+    const selSegs = segsOf();
+    await lessonFrame.evaluate(() => {
+      const r = document.createRange();
+      r.selectNodeContents(document.getElementById('sel'));
+      getSelection().removeAllRanges();
+      getSelection().addRange(r);
+    });
+    await call({ type: 'extract', mode: 'auto', tabId });
+    const ss = await Promise.race([selSegs, sleep(30000).then(() => [])]);
+    check('text selected inside the frame is read', ss[0] === 'This second paragraph is the one the test selects.' && ss.length === 2, JSON.stringify(ss));
+    await call({ type: 'host', payload: { type: 'stop' } });
+    await lessonFrame.evaluate(() => getSelection().removeAllRanges());
   }
 
   // --- e-learning style page: headings read, hidden accordion text skipped, inner panel scrolls along

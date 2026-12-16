@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.1
+
+- **Lessons inside frames are read**: course sites such as Google Skills show the lesson in a frame from another site, and Spokify used to read only the menus around it, or say "Nothing to read here" for text selected in the lesson. Spokify now runs inside frames too. **Read page** reads the lesson frame when it holds the page's main text, and **Read selection**, the shortcut and the right-click menu read text selected inside a frame. Highlighting, the player, auto-scroll and saving as audio work in the frame, and a right-click inside a frame reads that frame.
+
 ## 0.16.0
 
 - **Highlight colors**: Settings → Reading → **Highlight colors** lets you pick how the sentence being read and the word being spoken are highlighted. Six ready-made combos (Amber, the colors Spokify always used, plus Sky, Mint, Rose, Lavender and High contrast) or **Custom**, with your own colors for the sentence, the word and the word's text. A preview shows the choice, and it applies at once to pages, PDFs and Google Docs being read and to the summary panel.
