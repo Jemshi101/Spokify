@@ -77,6 +77,12 @@ const EVOLVE = `<!doctype html><html><head><title>Evolve lesson</title></head><b
 <div role="tabpanel" id="ep1" aria-labelledby="et1"><p>The first tab holds the longest text, with many details, examples, caveats, and notes, so it scores highest, by far, on the page, and it goes on, and on, with commas, to make sure of it.</p></div>
 <div role="tabpanel" id="ep2" aria-labelledby="et2" hidden><p>The second tab explains the rest of the topic in a few words.</p></div>
 </div></div></div>
+<div class="ev-region ev-article ev-article-style-7 a1b2c3d404"><div class="ev-block"><div class="ev-accordion">
+<div class="ev-accordion-title" role="button" tabindex="0" aria-expanded="true" aria-controls="eacc1">Scenario comparison</div>
+<div id="eacc1"><p>Examined both options with specific context.</p></div>
+<button aria-expanded="true" aria-controls="eacc2">Nuanced recommendation</button>
+<div id="eacc2" role="region"><h4>Nuanced recommendation</h4><p>Main advice and an exception case.</p></div>
+</div></div></div>
 <div class="ev-region ev-article ev-article-style-10 a1b2c3d403"><div class="ev-block"><h2>Flip cards section</h2>
 <div class="ev-flip-card-item" role="button" tabindex="0"><div class="ev-flip-card-item-front"><p>Front of the evolve card</p></div>
 <div class="ev-flip-card-item-back" style="transform: rotateY(-180deg)"><div aria-hidden="true"><p>The back of the evolve card is read as well.</p></div></div></div>
@@ -789,6 +795,10 @@ try {
     const want = ['The evolve lesson opens', 'The first tab holds', 'The second tab explains', 'Front of the evolve card', 'The back of the evolve card', 'The closing section'];
     check('a lesson whose sections have ID classes is read whole, with tabs and class-named flip card backs',
       want.every((w) => es.some((t) => t.startsWith(w))), JSON.stringify(want.filter((w) => !es.some((t) => t.startsWith(w)))));
+    const accTitles = ['Scenario comparison', 'Nuanced recommendation'].map((t) => es.filter((x) => x === t).length);
+    check('an accordion title is read once (title bars that are not buttons, titles repeated inside the section)',
+      accTitles.every((n) => n === 1) && es.indexOf('Examined both options with specific context.') === es.indexOf('Scenario comparison') + 1,
+      JSON.stringify({ accTitles, around: es.filter((t) => /Scenario|Examined|Nuanced|Main advice/.test(t)) }));
     const codeAt = es.indexOf('Code example.');
     check('a code block is said as "Code example." in its place, not read out',
       codeAt > 0 && es[codeAt - 1].startsWith('The closing section') && es[codeAt + 1] === 'After the code, the lesson ends.' && !es.some((t) => /LlmAgent|instruction=/.test(t)),

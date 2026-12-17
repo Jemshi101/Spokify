@@ -155,7 +155,15 @@ interface Paragraph extends TextMap {
   block: Element;
   /** A code block: said as "Code example." instead of read out symbol by symbol. */
   code?: boolean;
+  /** The title of a tab or expandable section, read before its panel. */
+  label?: boolean;
 }
+
+/** Text compared for repeats: letters and digits only, case ignored. */
+const sameText = (a: string, b: string) => {
+  const norm = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  return norm(a) === norm(b);
+};
 
 /** What is said for a code block. */
 export const CODE_EXAMPLE = 'Code example.';
@@ -397,7 +405,11 @@ function collectParagraphs(root: Element, range?: Range, opts: CollectOptions = 
       // A tab panel or expandable section: its tab or title comes first, as a heading. A slide: just a new paragraph.
       const control = labelFor(n as Element);
       const label = control && !root.contains(control) ? null : control && textMap(control);
-      if (control && label && /[\p{L}\p{N}]/u.test(label.text)) paragraphs.push({ block: control, ...label });
+      // Not when the title was just read as text (a title bar that isn't a <button>).
+      const last = paragraphs.at(-1);
+      if (control && label && /[\p{L}\p{N}]/u.test(label.text) && !(last && sameText(last.text, label.text))) {
+        paragraphs.push({ block: control, ...label, label: true });
+      }
       cur = null;
       continue;
     }
@@ -423,7 +435,10 @@ function collectParagraphs(root: Element, range?: Range, opts: CollectOptions = 
     }
     appendText(cur, t, from, to);
   }
-  return paragraphs.filter((p) => /[\p{L}\p{N}]/u.test(p.text));
+  // A section that repeats its title as a heading inside: the title is read once.
+  return paragraphs
+    .filter((p) => /[\p{L}\p{N}]/u.test(p.text))
+    .filter((p, i, all) => !(i > 0 && all[i - 1].label && !p.label && sameText(all[i - 1].text, p.text)));
 }
 
 /**

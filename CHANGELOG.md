@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.3
+
+- **Section titles are read once**: on lessons with expandable sections (such as the blue titles of an accordion on Google Skills), the title could be read twice: once as text and once as the section's title, when the title bar isn't a real button, or when the section repeats its title as a heading inside. Each title is now read once, followed by its text. Accordions with ordinary buttons read as before.
+
 ## 0.16.2
 
 - **Reading pauses at code blocks**: after saying "Code example." Spokify now pauses with the code highlighted, so you can read it, instead of going straight on to the next line. Press play (or Space, Alt+Shift+P or a media key) to go on with the text after the code; Next goes to that text, Previous to the text before the code. The player shows "Paused at the code · press play to go on". Works with every voice: Kokoro, Supertonic, Piper and Lite.
