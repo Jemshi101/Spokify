@@ -12,6 +12,8 @@ export interface Sentence {
   text: string;
   range: Range;
   words: Word[];
+  /** "Code example." said for a code block. */
+  code?: boolean;
 }
 
 /** Never read these elements (or anything inside them). */
@@ -157,6 +159,11 @@ interface Paragraph extends TextMap {
 
 /** What is said for a code block. */
 export const CODE_EXAMPLE = 'Code example.';
+/** Whether code blocks are said as "Code example." (true) or read out like other text (Settings → Reading). */
+let sayCodeExample = true;
+export function setCodeBlocksRead(readOut: boolean) {
+  sayCodeExample = !readOut;
+}
 const CODE_CLASS = /highlight|code|brush|lang(uage)?-|hljs|prettyprint|syntax/i;
 
 /** A block of code: a <pre> holding <code>, or marked as code by its or its wrapper's classes. Plain <pre> text (poems, output) is read. */
@@ -367,7 +374,7 @@ function collectParagraphs(root: Element, range?: Range, opts: CollectOptions = 
         const st = styleOf(el);
         const hidden = st.hidden || (st.invisible && !insideOpened(el));
         if (el !== root && (el.matches(SKIP_SELECTOR) || isUnlikely(el) || hidden)) return NodeFilter.FILTER_REJECT;
-        if (!range && isCodeBlock(el)) {
+        if (!range && sayCodeExample && isCodeBlock(el)) {
           codeBlocks.add(el);
           return NodeFilter.FILTER_ACCEPT;
         }
@@ -472,7 +479,7 @@ function segment(map: TextMap | Paragraph, out: Sentence[]) {
     // The whole block is highlighted while "Code example." is said; there are no words to follow.
     const range = document.createRange();
     range.selectNodeContents(map.block);
-    out.push({ text: CODE_EXAMPLE, range, words: [] });
+    out.push({ text: CODE_EXAMPLE, range, words: [], code: true });
     return;
   }
   const spans = mergeAbbreviationBreaks(

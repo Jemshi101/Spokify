@@ -1,5 +1,5 @@
 // The full settings page: voice and engine, reading options, AI summaries, shortcuts, storage, about.
-import { loadSettings, saveSettings, type SummaryLength, type SummaryType } from '../shared/settings';
+import { loadSettings, saveSettings, type CodeBlocks, type SummaryLength, type SummaryType } from '../shared/settings';
 import { STARTING_MESSAGE, browserAi, downloadModel, stateMessage, summaryState } from '../shared/summarize';
 import { MAX_PRONUNCIATIONS, cleanPronunciations, type Pronunciation } from '../shared/pronounce';
 import { clock, deleteAudio, downloadAudio, getAudio, listAudio, sizeLabel } from '../shared/library';
@@ -21,6 +21,12 @@ async function voices() {
     btn.disabled = false;
     $('sampleMsg').textContent = r?.error ? `Couldn't play the sample: ${r.error}` : '';
   };
+}
+
+async function codeBlocks() {
+  const select = $<HTMLSelectElement>('codeBlocks');
+  select.value = (await loadSettings()).codeBlocks;
+  select.onchange = () => saveSettings({ codeBlocks: select.value as CodeBlocks });
 }
 
 async function summaries() {
@@ -330,7 +336,7 @@ async function highlightColorsSection() {
 
 async function init() {
   about();
-  await Promise.all([voices(), pronunciation(), saved(), summaries(), shortcuts(), storage(), highlightColorsSection()]);
+  await Promise.all([voices(), pronunciation(), saved(), codeBlocks(), summaries(), shortcuts(), storage(), highlightColorsSection()]);
   const target = location.hash && document.getElementById(location.hash.slice(1));
   if (target) {
     target.scrollIntoView({ block: 'start' });

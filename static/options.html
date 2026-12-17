@@ -142,6 +142,14 @@
     <label class="check"><input type="checkbox" id="spaceKey"> While reading, Space pauses and resumes (instead of scrolling the page). Not in text fields, buttons or videos; Alt+Shift+P works too</label>
     <p class="note">Tip: Alt+click a paragraph to start reading from there.</p>
 
+    <h3 id="code">Code blocks</h3>
+    <select id="codeBlocks" aria-label="Code blocks">
+      <option value="pause">Say "Code example." and pause, so I can read the code (play goes on)</option>
+      <option value="skip">Say "Code example." and go on</option>
+      <option value="read">Read the code out</option>
+    </select>
+    <p class="note">Code you select and read is always read out.</p>
+
     <h3 id="highlight">Highlight colors</h3>
     <div id="hlPresets" class="swatches" role="radiogroup" aria-label="Highlight colors"></div>
     <div id="hlCustom" class="hlCustom" hidden>

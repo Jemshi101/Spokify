@@ -1,6 +1,6 @@
 // Read-along UI shared by the content script and the PDF viewer:
 // highlighting, word timing, the floating player, and resume-where-you-left-off.
-import { extractPage, reveal, type Sentence } from './extract';
+import { extractPage, reveal, setCodeBlocksRead, type Sentence } from './extract';
 import { Player } from './player';
 import { SummaryPanel, setSummaryHighlight } from './summaryPanel';
 import { highlightColors, highlightCss } from '../shared/highlight';
@@ -9,7 +9,7 @@ import { STARTING_MESSAGE, browserAi, downloadModel, stateMessage, summarize, su
 import { SelectionButton } from './selectionButton';
 import { HoverPlay } from './hoverPlay';
 import {
-  DEFAULT_SETTINGS, PIPER_VOICES, SUPERTONIC_VOICES, VOICES, clampVolume, loadSettings, onSettingsChanged, saveSettings, stepSpeed, type Settings,
+  DEFAULT_SETTINGS, PIPER_VOICES, SUPERTONIC_VOICES, VOICES, clampVolume, loadSettings, onSettingsChanged, saveSettings, stepSpeed, type CodeBlocks, type Settings,
 } from '../shared/settings';
 import { sortedSystemVoices, voiceLabel } from '../host/voices';
 import type { SpeechSegment, TabEvent } from '../shared/messages';
@@ -108,6 +108,12 @@ export function createReader(opts: ReaderOptions) {
     onPreview: (range) => highlight('tts-hover', range),
   });
   let spacePause = false;
+  // Code blocks: pause after "Code example." so the code can be read, say it and go on, or read the code out.
+  let codeBlocks: CodeBlocks = DEFAULT_SETTINGS.codeBlocks;
+  const setCodeBlocks = (c: CodeBlocks) => {
+    codeBlocks = c;
+    setCodeBlocksRead(c === 'read');
+  };
   // The player's tooltips: the browser's shortcuts, plus Space when it pauses.
   let commandKeys: Record<string, string> = {};
   const showKeys = (keys = commandKeys) => {
@@ -116,6 +122,7 @@ export function createReader(opts: ReaderOptions) {
   };
   loadSettings().then((s) => {
     spacePause = s.spacePause;
+    setCodeBlocks(s.codeBlocks);
     player.setSpeed(s.speed);
     player.setVolume(s.volume);
     selectionButton.enabled = s.selectionButton;
@@ -126,6 +133,7 @@ export function createReader(opts: ReaderOptions) {
       spacePause = s.spacePause;
       showKeys();
     }
+    setCodeBlocks(s.codeBlocks);
     player.setSpeed(s.speed);
     player.setVolume(clampVolume(s.volume));
     selectionButton.enabled = s.selectionButton;
@@ -192,7 +200,11 @@ export function createReader(opts: ReaderOptions) {
   let lastMoreCheck = -1;
   let moreToken = 0;
 
-  const toSegment = (s: Sentence): SpeechSegment => ({ text: s.text, words: s.words.map((w) => w.text) });
+  const toSegment = (s: Sentence): SpeechSegment => ({
+    text: s.text,
+    words: s.words.map((w) => w.text),
+    ...(s.code && codeBlocks === 'pause' ? { pauseAfter: true } : {}),
+  });
 
   /** Sentences on the page now that come after the last one being read. */
   function findMore(): Sentence[] {

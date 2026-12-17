@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.2
+
+- **Reading pauses at code blocks**: after saying "Code example." Spokify now pauses with the code highlighted, so you can read it, instead of going straight on to the next line. Press play (or Space, Alt+Shift+P or a media key) to go on with the text after the code; Next goes to that text, Previous to the text before the code. The player shows "Paused at the code · press play to go on". Works with every voice: Kokoro, Supertonic, Piper and Lite.
+- **Code blocks setting**: Settings → Reading → **Code blocks** chooses between pausing (the default), saying "Code example." and going on (as in 0.16.1), or reading the code out (as before 0.16.1). Code you select and read is always read out, and saved audio just says "Code example.".
+
 ## 0.16.1
 
 - **Lessons inside frames are read**: course sites such as Google Skills show the lesson in a frame from another site, and Spokify used to read only the menus around it, or say "Nothing to read here" for text selected in the lesson. Spokify now runs inside frames too. **Read page** reads the lesson frame when it holds the page's main text, and **Read selection**, the shortcut and the right-click menu read text selected inside a frame. Highlighting, the player, auto-scroll and saving as audio work in the frame, and a right-click inside a frame reads that frame.

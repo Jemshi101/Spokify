@@ -45,7 +45,7 @@ The store zip is `dist/` without the manifest `key` (the Chrome Web Store reject
 
 - Popup **Read page** / **Read selection**, right-click menu, or **Alt+Shift+R** (reads the selection if there is one)
 - Select text: a **Read** button appears next to it
-- **Code blocks** are said as "Code example." (the block is highlighted) instead of being read out; select the code and read the selection to hear it
+- **Code blocks** are said as "Code example." (the block is highlighted) instead of being read out, and reading pauses there so you can read the code; press play (or Space / Alt+Shift+P) to go on. Settings → Reading → **Code blocks** can make it go on without pausing, or read the code out. Selected code is always read
 - **Lessons in frames** (Google Skills and other course sites): Read page reads the lesson frame when it holds the page's main text, and selections inside a frame are read; right-click inside a frame to read just that frame
 - **Alt+click** any paragraph to start reading from there, or, while reading, hover a sentence and click the play button next to it
 - **Alt+Shift+P** pause/resume · **Alt+Shift+.** / **Alt+Shift+,** next/previous sentence (Option+Shift on a Mac; these work anywhere in the browser)

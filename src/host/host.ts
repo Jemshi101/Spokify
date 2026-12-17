@@ -131,6 +131,8 @@ interface Session {
   settings: Settings;
   idx: number;
   paused: boolean;
+  /** Paused after a code block: idx is the next sentence, not yet started; play starts it. */
+  held?: boolean;
   t0: number;
   engine: HostStatus['engine'];
   stats: ReadingStats;
@@ -316,7 +318,9 @@ function playClip(s: Session) {
   audio.onended = () => {
     if (session !== s || s.audio !== audio) return;
     dropClip(s, s.idx);
+    const hold = !!s.segments[s.idx]?.pauseAfter;
     s.idx++;
+    if (hold && s.idx < s.segments.length) return holdAfterCode(s);
     playClip(s);
   };
   s.audio = audio;
@@ -329,6 +333,21 @@ function playClip(s: Session) {
   if (s.paused) started();
   else audio.play().then(started, (e) => emit(s, { type: 'error', message: `Playback failed: ${e.message}` }));
   pump(s);
+}
+
+/**
+ * A code block was just announced: pause before the next sentence so it can be read, with its highlight
+ * left on the code. Play (or the pause key) goes on with the next sentence.
+ */
+function holdAfterCode(s: Session) {
+  if (s.kind === 'system') s.utter = null;
+  else stopAudio(s);
+  s.paused = true;
+  s.held = true;
+  sync(s);
+  emit(s, { type: 'notice', message: 'Paused at the code · press play to go on' });
+  updateMediaSession(s);
+  if (s.kind !== 'system') pump(s); // have the next sentence ready
 }
 
 function stopAudio(s: Session) {
@@ -418,7 +437,12 @@ function speakSystemPiece(
     if (stale()) return;
     s.utter = null;
     if (k + 1 < pieces.length) return speakSystemPiece(s, seg, fromWord, pieces, k + 1, starts, voice);
+    const hold = !!s.segments[s.idx]?.pauseAfter;
     s.idx++;
+    if (hold && s.idx < s.segments.length) {
+      s.wordIdx = 0;
+      return holdAfterCode(s);
+    }
     speakSystem(s, 0);
   };
   u.onerror = (e) => {
@@ -469,6 +493,14 @@ function resume() {
   const s = session;
   if (!s || !s.paused) return;
   s.paused = false;
+  if (s.held) {
+    // Paused after a code block: start the next sentence.
+    s.held = false;
+    updateMediaSession(s);
+    if (s.kind === 'system') speakSystem(s, 0);
+    else playClip(s);
+    return;
+  }
   if (s.kind === 'system') speakSystem(s, s.wordIdx);
   else if (s.audio) s.audio.play().then(() => sync(s), () => {});
   else sync(s);
@@ -480,6 +512,7 @@ function jump(target: number) {
   if (!s) return;
   target = Math.max(0, Math.min(s.segments.length - 1, target));
   s.idx = target;
+  s.held = false;
   if (s.kind === 'system') {
     silenceSystem(s);
     s.wordIdx = 0;
@@ -491,6 +524,13 @@ function jump(target: number) {
   for (const k of [...s.clips.keys()]) if (k < target || k > target + LOOKAHEAD) dropClip(s, k);
   s.genIdx = target;
   playClip(s);
+}
+
+/** Next/previous sentence. Paused after a code block counts as still on it, so next is the sentence after the code. */
+function step(dir: 1 | -1) {
+  const s = session;
+  if (!s) return;
+  jump((s.held ? s.idx - 1 : s.idx) + dir);
 }
 
 function teardown(s: Session) {
@@ -570,8 +610,8 @@ if (navigator.mediaSession) {
     ['play', resume],
     ['pause', pause],
     ['stop', stop],
-    ['nexttrack', () => session && jump(session.idx + 1)],
-    ['previoustrack', () => session && jump(session.idx - 1)],
+    ['nexttrack', () => step(1)],
+    ['previoustrack', () => step(-1)],
   ];
   for (const [action, fn] of handlers) {
     try { navigator.mediaSession.setActionHandler(action, fn); } catch {}
@@ -684,8 +724,8 @@ const actions: Record<HostCommand['type'], (m: any) => unknown> = {
   pause,
   resume,
   toggle: () => (session?.paused ? resume() : pause()),
-  next: () => session && jump(session.idx + 1),
-  prev: () => session && jump(session.idx - 1),
+  next: () => step(1),
+  prev: () => step(-1),
   jump: (m) => jump(m.sid),
   append: (m) => {
     const s = session;

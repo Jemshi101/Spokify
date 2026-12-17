@@ -793,7 +793,30 @@ try {
     check('a code block is said as "Code example." in its place, not read out',
       codeAt > 0 && es[codeAt - 1].startsWith('The closing section') && es[codeAt + 1] === 'After the code, the lesson ends.' && !es.some((t) => /LlmAgent|instruction=/.test(t)),
       JSON.stringify(es.slice(Math.max(0, codeAt - 1), codeAt + 2)));
+    // Pause (the default): after "Code example." reading pauses with the code highlighted; play goes on after it.
+    await call({ type: 'host', payload: { type: 'jump', sid: codeAt - 1 } });
+    const held = await waitFor(async () => { const st = await status(); return st.paused && st.sid === codeAt + 1 && st; }, 30000);
+    await sleep(1500);
+    const heldState = await state();
+    check('reading pauses after "Code example." with the code still highlighted',
+      !!held && /LlmAgent/.test(heldState.sentence ?? '') && (await status()).paused, JSON.stringify({ held: !!held, heldState, st: await status() }));
+    await call({ type: 'host', payload: { type: 'toggle' } });
+    const after = await waitFor(async () => /After the code/.test((await state()).sentence ?? ''), 15000);
+    check('play goes on with the sentence after the code', !!after, JSON.stringify(await state()));
+    await waitFor(async () => (await state()).word, 15000);
     await call({ type: 'host', payload: { type: 'stop' } });
+    await sleep(500);
+    // Read out: the code is read like other text.
+    await setSettings({ engine: 'system', voice: 'af_heart', speed: 2, codeBlocks: 'read' });
+    await sleep(300);
+    const rSegs = segsOf();
+    await call({ type: 'extract', mode: 'page', tabId });
+    const rs = await Promise.race([rSegs, sleep(30000).then(() => [])]);
+    check('with "Read the code out", code blocks are read', rs.some((t) => /LlmAgent/.test(t)) && !rs.includes('Code example.'), JSON.stringify(rs.slice(-3)));
+    await waitFor(async () => (await state()).word, 15000); // stopping speech as it starts can leave Chrome's speech stuck
+    await call({ type: 'host', payload: { type: 'stop' } });
+    await setSettings({ engine: 'system', voice: 'af_heart', speed: 2 });
+    await sleep(500);
   }
 
   // --- e-learning style page: headings read, hidden accordion text skipped, inner panel scrolls along

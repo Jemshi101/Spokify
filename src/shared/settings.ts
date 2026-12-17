@@ -22,6 +22,8 @@ export interface Settings {
   hoverPlay: boolean;
   /** While a page is being read, Space pauses and resumes (instead of scrolling) outside text fields and controls. */
   spacePause: boolean;
+  /** Code blocks on a page: say "Code example." and pause, say it and go on, or read the code out. */
+  codeBlocks: CodeBlocks;
   /** Read-along highlight colors: a preset id (src/shared/highlight.ts) or 'custom'. */
   highlight: string;
   /** The colors used when `highlight` is 'custom'. */
@@ -38,6 +40,8 @@ export interface Settings {
   pronunciations: Pronunciation[];
 }
 
+export type CodeBlocks = 'pause' | 'skip' | 'read';
+
 export type SummaryType = 'key-points' | 'tldr';
 export type SummaryLength = 'short' | 'medium' | 'long';
 
@@ -51,6 +55,7 @@ export const DEFAULT_SETTINGS: Settings = {
   selectionButton: true,
   hoverPlay: true,
   spacePause: false,
+  codeBlocks: 'pause',
   highlight: DEFAULT_HIGHLIGHT,
   highlightCustom: DEFAULT_HIGHLIGHT_COLORS,
   systemVoice: '',
@@ -187,6 +192,7 @@ export async function loadSettings(): Promise<Settings> {
   if (!SUPERTONIC_VOICES.some((v) => v.id === s.supertonicVoice)) s.supertonicVoice = DEFAULT_SUPERTONIC_VOICE;
   if (s.summaryType !== 'key-points' && s.summaryType !== 'tldr') s.summaryType = DEFAULT_SETTINGS.summaryType;
   if (!['short', 'medium', 'long'].includes(s.summaryLength)) s.summaryLength = DEFAULT_SETTINGS.summaryLength;
+  if (!['pause', 'skip', 'read'].includes(s.codeBlocks)) s.codeBlocks = DEFAULT_SETTINGS.codeBlocks;
   s.pronunciations = cleanPronunciations(s.pronunciations);
   s.volume = clampVolume(s.volume);
   if (s.highlight !== 'custom' && !HIGHLIGHT_PRESETS.some((p) => p.id === s.highlight)) s.highlight = DEFAULT_HIGHLIGHT;

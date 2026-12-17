@@ -5,6 +5,8 @@ import type { SavedAudioInfo } from './library';
 export interface SpeechSegment {
   text: string;
   words: string[];
+  /** Pause once this is said (a code block), so the reader can read it; play goes on with the next sentence. */
+  pauseAfter?: boolean;
 }
 
 /** Host → content script (relayed by the service worker). */
