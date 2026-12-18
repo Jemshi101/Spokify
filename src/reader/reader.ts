@@ -1,6 +1,6 @@
 // Read-along UI shared by the content script and the PDF viewer:
 // highlighting, word timing, the floating player, and resume-where-you-left-off.
-import { extractPage, reveal, setCodeBlocksRead, type Sentence } from './extract';
+import { closeLazyPopup, expandLazy, extractPage, lazySentences, reveal, setCodeBlocksRead, type Sentence } from './extract';
 import { Player } from './player';
 import { SummaryPanel, setSummaryHighlight } from './summaryPanel';
 import { highlightColors, highlightCss } from '../shared/highlight';
@@ -158,6 +158,7 @@ export function createReader(opts: ReaderOptions) {
   // ---------- reading ----------
 
   async function start(found: Sentence[], resume: boolean, followMore = true) {
+    found = await expandLazy(found);
     summaryDone();
     clear();
     moreToken++;
@@ -211,6 +212,7 @@ export function createReader(opts: ReaderOptions) {
     const last = sentences.at(-1)?.range;
     if (!last) return [];
     return opts.extract('page').filter((s) => {
+      if (s.lazyPopup) return false; // no text of its own
       try {
         return last.comparePoint(s.range.startContainer, s.range.startOffset) > 0;
       } catch {
@@ -319,6 +321,7 @@ export function createReader(opts: ReaderOptions) {
 
   /** Summarizes the page (or the selection) in the summary panel, with the browser's built-in AI. */
   async function summarizeNow(mode: 'page' | 'selection', found = opts.extract(mode)): Promise<{ ok: boolean; count?: number }> {
+    found = await expandLazy(found);
     summaryJob?.abort();
     const job = (summaryJob = new AbortController());
     summaryPanel.open(mode === 'selection' ? 'Summary of the selection' : 'Summary of this page');
@@ -395,6 +398,8 @@ export function createReader(opts: ReaderOptions) {
 
   function clear() {
     if (current) cancelAnimationFrame(current.raf);
+    if (openPopup) closeLazyPopup(openPopup);
+    openPopup = null;
     hoverPlay.active = false;
     hoverPlay.hide();
     current = null;
@@ -438,9 +443,45 @@ export function createReader(opts: ReaderOptions) {
     if (r.top < 80 || r.bottom > innerHeight - 120) bringIntoView(range);
   }
 
+  /**
+   * A tab or marker whose panel or pop-up is built only when it's opened: open it, and point its sentences
+   * at the text now on the page (the copy read before was taken down when it was closed).
+   */
+  const refreshing = new Map<HTMLElement, Promise<void>>();
+  function refreshLazy(opener: HTMLElement): Promise<void> {
+    let job = refreshing.get(opener);
+    if (job) return job;
+    job = lazySentences(opener).then((fresh) => {
+      for (const s of sentences) {
+        const f = s.inLazy?.opener === opener ? fresh[s.inLazy.i] : undefined;
+        if (f && f.text === s.text) Object.assign(s, { range: f.range, words: f.words });
+      }
+    }).finally(() => refreshing.delete(opener));
+    refreshing.set(opener, job);
+    return job;
+  }
+  /** The marker whose pop-up reading opened: closed when reading moves past it. */
+  let openPopup: HTMLElement | null = null;
+
   function onSentence(e: Extract<TabEvent, { type: 'sentence' }>) {
     const s = sentences[e.sid];
     if (!s) return;
+    const popup = s.inLazy && s.inLazy.opener.getAttribute('role') !== 'tab' ? s.inLazy.opener : null;
+    if (openPopup && openPopup !== popup) {
+      closeLazyPopup(openPopup);
+      openPopup = null;
+    }
+    if (popup) openPopup = popup;
+    // Its text was taken down (closing a pop-up or switching tabs collapses the range, or detaches it).
+    const gone = s.range.collapsed || !s.range.startContainer.isConnected;
+    const lazy = s.lazyTab ?? (s.inLazy && gone ? s.inLazy.opener : null);
+    if (lazy) {
+      refreshLazy(lazy).then(() => {
+        if (current?.sid !== e.sid || s.lazyTab) return;
+        highlight('tts-sentence', s.range);
+        follow(s.range);
+      });
+    }
     if (current) cancelAnimationFrame(current.raf);
     stats.sentences++;
     let starts = e.wordTimes;
@@ -529,8 +570,8 @@ export function createReader(opts: ReaderOptions) {
       case 'collect': {
         // Saving as audio: the sentences, without reading them.
         const mode = msg.mode === 'auto' ? (hasSelection() ? 'selection' : 'page') : msg.mode;
-        respond({ segments: opts.extract(mode).map(toSegment), title: document.title, mode });
-        return;
+        expandLazy(opts.extract(mode)).then((found) => respond({ segments: found.map(toSegment), title: document.title, mode }));
+        return true;
       }
       case 'audioPanel':
         openAudioDialog(msg.job);

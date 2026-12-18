@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.16.4
+
+Course pages that show their text only when you click were read in part. On Google Skills:
+
+- **Every tab is read**: tabs that build only the open tab's text (such as "Era 1 / Era 2 / Era 3") were read for the first tab only, and their names were read in a row before it. Each tab's name is now read once, followed by its text, and reading opens each tab as it gets there. On the lesson tested, reading went from 57 to 66 lines.
+- **Markers on a picture are read** ("Click each marker to reveal content"): the text in each marker's pop-up was skipped. Each pop-up is now read in place, its title then its text, and reading opens it while it's read and closes it after.
+- **Accordions that weren't read at all are read** ("Click each arrow to reveal content"): each step's title is read once, then its text, and reading expands each step as it gets there.
+- **Flip cards turn over**: cards whose back is hidden by a 3D turn had their back read without being flipped. Reading now turns the card over when it gets to the back.
+
+When you start reading a page with such tabs or markers, they open and close briefly while Spokify collects their text. Saving as audio and AI summaries include their text too. Other pages (Wikipedia, MDN) read exactly as before.
+
 ## 0.16.3
 
 - **Section titles are read once**: on lessons with expandable sections (such as the blue titles of an accordion on Google Skills), the title could be read twice: once as text and once as the section's title, when the title bar isn't a real button, or when the section repeats its title as a heading inside. Each title is now read once, followed by its text. Accordions with ordinary buttons read as before.

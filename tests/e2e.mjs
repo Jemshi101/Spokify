@@ -91,6 +91,72 @@ const EVOLVE = `<!doctype html><html><head><title>Evolve lesson</title></head><b
 <p>After the code, the lesson ends.</p></div></div>
 </div></div></body></html>`;
 
+// Tabs that build only the open tab's panel, and build it anew on every click (Angular tabs on Google Skills).
+const LAZY_TABS = `<!doctype html><html><head><title>Lazy tabs</title></head><body><main><article>
+<h1>Three eras lesson</h1>
+<p>The lesson begins by explaining how developer workflows changed over the years, in three distinct eras, each with its own tools.</p>
+<div class="tab-group"><div role="tablist">
+<div role="tab" tabindex="0" id="lt-0" aria-controls="lt-panel-0" aria-selected="true"><span>Era one: prompting</span></div>
+<div role="tab" tabindex="0" id="lt-1" aria-controls="lt-panel-1" aria-selected="false"><span>Era two: assistance</span></div>
+<div role="tab" tabindex="0" id="lt-2" aria-controls="lt-panel-2" aria-selected="false"><span>Era three: agents</span></div>
+</div><div class="panels"></div></div>
+<p>After the tabs, the lesson closes with a short note.</p>
+</article></main>
+<script>
+const texts = ['The first era panel says you copy and paste code by hand.', 'The second era panel says an assistant suggests code inline.', 'The third era panel says an agent writes and tests the code.'];
+const tabs = [...document.querySelectorAll('[role=tab]')];
+const show = (k) => {
+  tabs.forEach((t, j) => t.setAttribute('aria-selected', String(j === k)));
+  const box = document.querySelector('.panels');
+  box.textContent = '';
+  setTimeout(() => {
+    box.innerHTML = '<div role="tabpanel" id="lt-panel-' + k + '" aria-labelledby="lt-' + k + '"><p>' + texts[k] + '</p></div>';
+  }, 30);
+};
+tabs.forEach((t, k) => t.addEventListener('click', () => show(k)));
+show(0);
+</script></body></html>`;
+
+// Markers on a picture whose pop-ups are built on click (in a layer at the end of the page), and a flip card
+// made with CSS 3D only: both as on Google Skills.
+const HOTSPOTS = `<!doctype html><html><head><title>Hotspots</title><style>
+.hs{position:relative;width:600px;height:300px}.hs img{width:100%;height:100%;display:block;background:#ccd}.hs button{position:absolute;width:32px;height:32px}
+.card{width:300px;height:180px;perspective:800px}.flipper{position:relative;width:100%;height:100%;transform-style:preserve-3d;transition:transform .2s}
+.flipped .flipper{transform:rotateY(180deg)}.side{position:absolute;inset:0;backface-visibility:hidden;background:#eee}.side.b{transform:rotateY(180deg)}
+</style></head><body><main><article>
+<h1>Hotspot lesson</h1>
+<p>The lesson explains the loop an agent runs, one step at a time, with a picture that has a marker on each step to explain it.</p>
+<div class="hs-group"><span>Click each marker to reveal content</span><div class="hs"><img alt="Loop">
+<button aria-label="Open hotspot overlay" aria-haspopup="dialog" aria-owns="ov-0" style="top:40%;left:10%"><span>1</span></button>
+<button aria-label="Open hotspot overlay" aria-haspopup="dialog" aria-owns="ov-1" style="top:40%;left:60%"><span>2</span></button>
+</div></div>
+<p>Between the picture and the card comes a sentence.</p>
+<div class="card" id="card"><div class="flipper"><div class="side f"><p>The card front asks a question.</p><button id="flip">Flip</button></div>
+<div class="side b"><p>The card back gives the answer.</p></div></div></div>
+<p>After the card comes an accordion.</p>
+<acc-item id="acc-step" title="Step one: kickoff"><p>The kickoff step locks in the goal and the scope.</p></acc-item>
+<p>The lesson ends after the accordion.</p>
+</article></main><div id="overlays"></div>
+<script>
+customElements.define('acc-item', class extends HTMLElement {
+  connectedCallback() {
+    const s = this.attachShadow({ mode: 'open' });
+    s.innerHTML = '<style>.r{visibility:hidden;height:0}.open .r{visibility:visible;height:auto}</style><div class="w"><div role="button" tabindex="0" id="h" aria-controls="r" aria-expanded="false"><span>' + this.getAttribute('title') + '</span><mat-icon>keyboard_arrow_down</mat-icon></div><div role="region" class="r" id="r"><slot></slot></div></div>';
+    const h = s.getElementById('h');
+    h.addEventListener('click', () => { const open = h.getAttribute('aria-expanded') !== 'true'; h.setAttribute('aria-expanded', String(open)); s.querySelector('.w').classList.toggle('open', open); });
+  }
+});
+const pops = [['Reason step', 'The reason pop-up says the model plans the next step.'], ['Act step', 'The act pop-up says the agent calls a tool.']];
+const box = document.getElementById('overlays');
+document.querySelectorAll('.hs button').forEach((b, k) => b.addEventListener('click', () => {
+  const wasOpen = !!document.getElementById('ov-' + k);
+  box.textContent = '';
+  if (wasOpen) return;
+  setTimeout(() => { box.innerHTML = '<div role="dialog" id="ov-' + k + '"><h3>' + pops[k][0] + '</h3><p>' + pops[k][1] + '</p></div>'; }, 30);
+}));
+document.getElementById('flip').addEventListener('click', () => document.getElementById('card').classList.toggle('flipped'));
+</script></body></html>`;
+
 const COURSE = `<!doctype html><html><head><title>Lesson</title><style>html,body{margin:0;height:100%;overflow:hidden}#scroller{height:100%;overflow:auto}.gap{height:1600px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}</style></head><body>
 <header class="bar"><h1>Introduction to agents</h1></header>
 <div id="scroller"><main><div class="lesson">
@@ -166,6 +232,8 @@ const server = http
     if (req.url === '/course') return res.writeHead(200, { 'content-type': 'text/html' }).end(COURSE);
     if (req.url === '/framed') return res.writeHead(200, { 'content-type': 'text/html' }).end(FRAMED(server.address().port));
     if (req.url === '/framed-lesson') return res.writeHead(200, { 'content-type': 'text/html' }).end(FRAMED_LESSON);
+    if (req.url === '/hotspots') return res.writeHead(200, { 'content-type': 'text/html' }).end(HOTSPOTS);
+    if (req.url === '/lazy-tabs') return res.writeHead(200, { 'content-type': 'text/html' }).end(LAZY_TABS);
     if (req.url === '/evolve') return res.writeHead(200, { 'content-type': 'text/html' }).end(EVOLVE);
     if (req.url === '/releases') return res.writeHead(200, { 'content-type': 'text/html' }).end(RELEASES);
     if (req.url === '/gdoc') return res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(GDOC);
@@ -826,6 +894,55 @@ try {
     await waitFor(async () => (await state()).word, 15000); // stopping speech as it starts can leave Chrome's speech stuck
     await call({ type: 'host', payload: { type: 'stop' } });
     await setSettings({ engine: 'system', voice: 'af_heart', speed: 2 });
+    await sleep(500);
+  }
+
+  // --- tabs that build only the open tab's panel: every tab is read, each after its name, and opened when reached
+  {
+    await setSettings({ engine: 'system', voice: 'af_heart', speed: 2 });
+    const lSegs = segsOf();
+    await page.goto(`${base}/lazy-tabs`);
+    await page.bringToFront();
+    await page.waitForSelector('#lt-panel-0');
+    await call({ type: 'extract', mode: 'page', tabId });
+    const ls = await Promise.race([lSegs, sleep(30000).then(() => [])]);
+    const order = ['Era one: prompting', 'The first era panel says', 'Era two: assistance', 'The second era panel says', 'Era three: agents', 'The third era panel says', 'After the tabs']
+      .map((w) => ls.findIndex((t) => t.startsWith(w)));
+    check('tabs whose panels are built on opening are all read, each after its name (names once)',
+      order.every((i, k) => i >= 0 && (k === 0 || i === order[k - 1] + 1)) && ls.filter((t) => t === 'Era two: assistance').length === 1, JSON.stringify(ls));
+    const atThird = await waitFor(async () => /third era panel/.test((await state()).sentence ?? ''), 30000);
+    const thirdOpen = await page.evaluate(() => document.getElementById('lt-2').getAttribute('aria-selected') === 'true');
+    check('reading opens such a tab and highlights its panel when it gets there', !!atThird && thirdOpen, JSON.stringify({ state: await state(), thirdOpen }));
+    await waitFor(async () => (await state()).word, 5000);
+    await call({ type: 'host', payload: { type: 'stop' } });
+    await sleep(500);
+  }
+
+  // --- markers on a picture whose pop-ups are built on click, and a CSS 3D flip card
+  {
+    await setSettings({ engine: 'system', voice: 'af_heart', speed: 2 });
+    const hSegs = segsOf();
+    await page.goto(`${base}/hotspots`);
+    await page.bringToFront();
+    await call({ type: 'extract', mode: 'page', tabId });
+    const hs = await Promise.race([hSegs, sleep(30000).then(() => [])]);
+    const order = ['Click each marker', 'Reason step', 'The reason pop-up says', 'Act step', 'The act pop-up says', 'Between the picture', 'The card front', 'The card back', 'After the card', 'Step one: kickoff', 'The kickoff step', 'The lesson ends']
+      .map((w) => hs.findIndex((t) => t.startsWith(w)));
+    check('markers on a picture are read: each pop-up, in order, in place of its marker',
+      order.every((i, k) => i >= 0 && (k === 0 || i === order[k - 1] + 1)) && !hs.some((t) => /^\d$|Open hotspot/.test(t)), JSON.stringify(hs));
+    const atAct = await waitFor(async () => /act pop-up/.test((await state()).sentence ?? ''), 30000);
+    const actOpen = await page.evaluate(() => !!document.getElementById('ov-1') && !document.getElementById('ov-0'));
+    check('reading opens a marker\'s pop-up and highlights it when it gets there', !!atAct && actOpen, JSON.stringify({ state: await state(), actOpen }));
+    const atBack = await waitFor(async () => /card back/.test((await state()).sentence ?? ''), 30000);
+    const flipped = await waitFor(() => page.evaluate(() => document.getElementById('card').classList.contains('flipped')), 3000);
+    const popupClosed = await page.evaluate(() => !document.querySelector('#overlays [role=dialog]'));
+    check('reading turns a CSS 3D flip card over at its back, and closes the pop-up it opened', !!atBack && !!flipped && popupClosed, JSON.stringify({ atBack: !!atBack, flipped, popupClosed }));
+    const atStep = await waitFor(async () => /kickoff step locks/.test((await state()).sentence ?? ''), 30000);
+    const stepOpen = await page.evaluate(() => document.getElementById('acc-step').shadowRoot.getElementById('h').getAttribute('aria-expanded') === 'true');
+    check('an accordion built as a custom element is read (its title once, no icon name) and expanded when reached',
+      !!atStep && stepOpen && hs.filter((t) => t === 'Step one: kickoff').length === 1 && !hs.some((t) => /keyboard_arrow/.test(t)), JSON.stringify({ atStep: !!atStep, stepOpen }));
+    await waitFor(async () => (await state()).word, 5000);
+    await call({ type: 'host', payload: { type: 'stop' } });
     await sleep(500);
   }
 

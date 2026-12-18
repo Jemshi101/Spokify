@@ -14,6 +14,18 @@ export interface Sentence {
   words: Word[];
   /** "Code example." said for a code block. */
   code?: boolean;
+  /**
+   * The name of a tab whose panel is only built when the tab is opened (Angular tabs on Google Skills).
+   * The reader opens the tab to read its panel: see expandLazy.
+   */
+  lazyTab?: HTMLElement;
+  /**
+   * A marker on a picture that opens a pop-up built only when it's clicked (Google Skills hotspots).
+   * Has no text: expandLazy replaces it with the pop-up's sentences.
+   */
+  lazyPopup?: HTMLElement;
+  /** A sentence of such a panel or pop-up: the tab or marker that opens it, and its place among its sentences. */
+  inLazy?: { opener: HTMLElement; i: number };
 }
 
 /** Never read these elements (or anything inside them). */
@@ -153,6 +165,8 @@ export interface TextMap {
 
 interface Paragraph extends TextMap {
   block: Element;
+  lazyTab?: HTMLElement;
+  lazyPopup?: HTMLElement;
   /** A code block: said as "Code example." instead of read out symbol by symbol. */
   code?: boolean;
   /** The title of a tab or expandable section, read before its panel. */
@@ -199,6 +213,112 @@ export function tabFor(panel: Element): HTMLElement | null {
   return tab?.getAttribute('role') === 'tab' ? tab : null;
 }
 
+/** The tabs of a tab list (not those of tab lists nested in its tabs). */
+const tabsOf = (list: Element) => [...list.querySelectorAll<HTMLElement>('[role=tab]')].filter((t) => t.closest('[role=tablist]') === list);
+
+/**
+ * A tab list whose panels are built only when their tab is opened: some tab names a panel that isn't in
+ * the page. Its tabs are read as headings, and the reader opens each one to read its panel.
+ */
+function isLazyTablist(list: Element): boolean {
+  if (list.getAttribute('role') !== 'tablist') return false;
+  const tabs = tabsOf(list);
+  return tabs.length > 1 && tabs.some((t) => {
+    const id = t.getAttribute('aria-controls');
+    return !!id && !t.ownerDocument.getElementById(id.split(/\s+/)[0]);
+  });
+}
+
+/** The panel a tab shows, once it is in the page. */
+export function panelOf(tab: Element): HTMLElement | null {
+  const id = tab.getAttribute('aria-controls')?.split(/\s+/)[0];
+  const byId = id ? tab.ownerDocument.getElementById(id) : null;
+  if (byId) return byId;
+  return tab.ownerDocument.querySelector<HTMLElement>(`[role=tabpanel][aria-labelledby~="${CSS.escape(tab.id)}"]`);
+}
+
+// ---------- markers on a picture that open a pop-up (hotspots) ----------
+
+const POPUP_OPENER = '[aria-haspopup=dialog][aria-controls],[aria-haspopup=dialog][aria-owns]';
+
+/** The pop-up a marker opens, while it's open. */
+export function popupOf(btn: Element): HTMLElement | null {
+  const id = (btn.getAttribute('aria-controls') ?? btn.getAttribute('aria-owns'))?.split(/\s+/)[0];
+  return id ? btn.ownerDocument.getElementById(id) : null;
+}
+
+/**
+ * A marker on a picture whose pop-up is built only when it's clicked: a dialog button, placed over the
+ * picture, next to other such markers, whose pop-up isn't in the page yet. Share or sign-in buttons
+ * aren't placed over a picture, so they're never opened.
+ */
+function isLazyPopup(el: Element): boolean {
+  if (!el.matches(POPUP_OPENER) || popupOf(el)) return false;
+  const pos = getComputedStyle(el).position;
+  if (pos !== 'absolute' && pos !== 'fixed') return false;
+  let box: Element | null = el.parentElement;
+  for (let level = 0; box && level < 3; level++, box = box.parentElement) {
+    if (box.querySelectorAll(POPUP_OPENER).length > 1) return !!box.querySelector('img, svg, canvas, picture, pre');
+  }
+  return false;
+}
+
+// ---------- reading what tabs and markers build only when opened ----------
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const hasText = (el: Element | null) => !!el && /[\p{L}\p{N}]/u.test(el.textContent ?? '');
+
+/** Opens a tab or marker and waits (up to 2 s) for its panel or pop-up to be built, with text in it. */
+export async function openLazy(opener: HTMLElement): Promise<HTMLElement | null> {
+  const isTab = opener.getAttribute('role') === 'tab';
+  const shown = () => (isTab ? (opener.getAttribute('aria-selected') === 'true' ? panelOf(opener) : null) : popupOf(opener));
+  if (!shown()) opener.click();
+  for (let t = 0; t < 40 && !hasText(shown()); t++) await wait(50);
+  return shown();
+}
+
+/** Closes a marker's pop-up: its marker toggles it, or Escape. */
+export async function closeLazyPopup(btn: HTMLElement) {
+  if (!popupOf(btn)) return;
+  btn.click();
+  for (let t = 0; t < 10 && popupOf(btn); t++) await wait(30);
+  if (popupOf(btn)) btn.ownerDocument.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }));
+}
+
+/** The sentences of the panel or pop-up a tab or marker shows, opening it to build it. */
+export async function lazySentences(opener: HTMLElement): Promise<Sentence[]> {
+  const shown = await openLazy(opener);
+  if (!shown) return [];
+  return extractPage(undefined, { root: shown }).map((s, i) => ({ ...s, inLazy: { opener, i } }));
+}
+
+/**
+ * Adds what tabs and markers build only when opened: each tab's panel after its name, each marker's
+ * pop-up in its place. Opens them in turn, then goes back to the tabs that were open and closes the pop-ups.
+ */
+export async function expandLazy(found: Sentence[]): Promise<Sentence[]> {
+  if (!found.some((s) => s.lazyTab || s.lazyPopup)) return found;
+  const list = [...found];
+  const open = new Set<HTMLElement>();
+  const popups = new Set<HTMLElement>();
+  for (let i = 0; i < list.length; i++) {
+    const { lazyTab: tab, lazyPopup: popup } = list[i];
+    if (popup) {
+      popups.add(popup);
+      list.splice(i, 1, ...(await lazySentences(popup)));
+      i--;
+      continue;
+    }
+    if (!tab || list[i + 1]?.lazyTab === tab) continue; // after the last sentence of the tab's name
+    const tabs = tabsOf(tab.closest('[role=tablist]')!);
+    if (tab === tabs[0]) for (const t of tabs) if (t.getAttribute('aria-selected') === 'true') open.add(t);
+    list.splice(i + 1, 0, ...(await lazySentences(tab)));
+  }
+  for (const p of popups) await closeLazyPopup(p);
+  for (const t of open) await openLazy(t);
+  return list;
+}
+
 const isTabPanel = (el: Element) => el.getAttribute('role') === 'tabpanel' && !!tabFor(el);
 
 /**
@@ -213,7 +333,20 @@ export function disclosureFor(panel: Element): HTMLElement | null {
 }
 
 /** The control that names this panel and opens it: its tab, or its expand button. */
-const labelFor = (el: Element) => (el.getAttribute('role') === 'tabpanel' ? tabFor(el) : null) ?? disclosureFor(el);
+const labelFor = (el: Element) => (el.getAttribute('role') === 'tabpanel' ? tabFor(el) : null) ?? disclosureFor(el) ?? shadowDisclosureFor(el);
+
+/**
+ * A custom element that is an expandable section (Google Skills accordions): inside it (its shadow DOM),
+ * an expand button controls the region that shows the element's own content. The title is that button,
+ * and the content stays hidden while it's collapsed.
+ */
+export function shadowDisclosureFor(el: Element): HTMLElement | null {
+  const shadow = el.shadowRoot;
+  if (!shadow) return null;
+  const btn = shadow.querySelector<HTMLElement>('[aria-expanded][aria-controls]');
+  const region = btn && shadow.getElementById(btn.getAttribute('aria-controls')!.split(/\s+/)[0]);
+  return region?.querySelector('slot') ? btn : null;
+}
 
 /** Accessible carousels (WAI-ARIA pattern): slides marked aria-roledescription="slide" inside a "carousel". */
 const SLIDE = '[aria-roledescription="slide" i]';
@@ -248,7 +381,8 @@ function cardBackAround(el: Element): Element | null {
 }
 
 /** Panels hidden by a widget that the reader can open: read them, and reveal them when reading gets there. */
-const isRevealable = (el: Element) => isTabPanel(el) || isSlide(el) || isCardBack(el) || (!!el.id && !!disclosureFor(el));
+const isRevealable = (el: Element) =>
+  isTabPanel(el) || isSlide(el) || isCardBack(el) || (!!el.id && !!disclosureFor(el)) || !!shadowDisclosureFor(el);
 
 function elementOf(range: Range): Element | null {
   const n = range.startContainer;
@@ -271,19 +405,53 @@ function revealSections(el: Element): boolean {
   const toOpen: HTMLElement[] = [];
   // Reading a section's title: open it now so its content shows next.
   const own = el.closest<HTMLElement>('[aria-expanded=false][aria-controls]');
-  const target = own && own.ownerDocument.getElementById(own.getAttribute('aria-controls')!.split(/\s+/)[0]);
-  if (own && target && disclosureFor(target) === own) toOpen.push(own);
+  const ownRoot = own?.getRootNode() as Document | ShadowRoot | undefined;
+  const target = own && ownRoot?.getElementById(own.getAttribute('aria-controls')!.split(/\s+/)[0]);
+  if (own && target && (disclosureFor(target) === own || (ownRoot instanceof ShadowRoot && shadowDisclosureFor(ownRoot.host) === own))) toOpen.push(own);
   for (let e: Element | null = el; e; e = e.parentElement) {
-    if (!e.id) continue;
-    const btn = disclosureFor(e);
+    const btn = (e.id ? disclosureFor(e) : null) ?? shadowDisclosureFor(e);
     if (btn?.getAttribute('aria-expanded') === 'false') toOpen.unshift(btn);
   }
   for (const btn of toOpen) if (btn.getAttribute('aria-expanded') === 'false') btn.click();
   return toOpen.length > 0;
 }
 
+/** Whether a 3D transform turns its element away from the viewer (rotated 180° about the Y or X axis). */
+const facesAway = (transform: string) => transform !== 'none' && new DOMMatrix(transform).m33 < 0;
+
+/**
+ * A flip card made with CSS 3D only (Google Skills): the back side is turned 180° with its reverse face
+ * hidden, next to a front side, and flipping turns the card around. Returns the back around `el`, its
+ * front, and whether the back faces the viewer now.
+ */
+function cssCardAround(el: Element): { back: Element; front: HTMLElement; shown: boolean } | null {
+  for (let back: Element | null = el, level = 0; back && level < 12; back = back.parentElement, level++) {
+    const cs = getComputedStyle(back);
+    if (cs.backfaceVisibility !== 'hidden' || !facesAway(cs.transform)) continue;
+    const front = [...(back.parentElement?.children ?? [])].find((c) => {
+      const fs = getComputedStyle(c);
+      return c !== back && fs.backfaceVisibility === 'hidden' && !facesAway(fs.transform);
+    }) as HTMLElement | undefined;
+    if (!front) continue;
+    // The back faces the viewer when the card around it is turned too: multiply the turns up to the card.
+    let m = new DOMMatrix(cs.transform);
+    for (let a = back.parentElement, k = 0; a && k < 4; a = a.parentElement, k++) {
+      const t = getComputedStyle(a).transform;
+      if (t !== 'none') m = new DOMMatrix(t).multiply(m);
+    }
+    return { back, front, shown: m.m33 > 0 };
+  }
+  return null;
+}
+
 /** Turns a flip card over when `el` is on its back. */
 function revealCardBack(el: Element): boolean {
+  const css = cardBackAround(el) ? null : cssCardAround(el);
+  if (css) {
+    if (css.shown) return false;
+    (css.front.querySelector<HTMLElement>('button, [role=button]') ?? css.front).click();
+    return true;
+  }
   const back = cardBackAround(el);
   if (!back) return false;
   const shown = !(back as HTMLElement).inert && back.checkVisibility({ opacityProperty: true, visibilityProperty: true });
@@ -365,10 +533,28 @@ function collectParagraphs(root: Element, range?: Range, opts: CollectOptions = 
     const pre = t.parentElement?.closest('pre');
     return !!pre && codeBlocks.has(pre);
   };
+  // Tab lists whose panels are built on opening: their tabs become headings (in the loop below), the one
+  // panel built is left out, and the reader reads each tab's panel by opening it.
+  const lazyLists = new Map<Element, boolean>();
+  const lazyPopups = new Set<Element>();
+  const lazyList = (list: Element | null) => {
+    if (!list) return false;
+    let lazy = lazyLists.get(list);
+    if (lazy === undefined) lazyLists.set(list, (lazy = isLazyTablist(list)));
+    return lazy;
+  };
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
     acceptNode(n) {
       if (n.nodeType === Node.ELEMENT_NODE) {
         const el = n as Element;
+        if (!range && el.getAttribute('role') === 'tablist' && lazyList(el)) return NodeFilter.FILTER_ACCEPT;
+        if (!range && el.matches(POPUP_OPENER) && isLazyPopup(el)) {
+          lazyPopups.add(el);
+          return NodeFilter.FILTER_ACCEPT;
+        }
+        if (!range && el !== root && el.getAttribute('role') === 'tabpanel' && lazyList(tabFor(el)?.closest('[role=tablist]') ?? null)) {
+          return NodeFilter.FILTER_REJECT;
+        }
         // Closed tabs and hidden carousel slides are read too (the reader opens them as it reaches them).
         if (el !== root && !range && isRevealable(el)) {
           opened.push(el);
@@ -390,12 +576,28 @@ function collectParagraphs(root: Element, range?: Range, opts: CollectOptions = 
       }
       if (!n.nodeValue) return NodeFilter.FILTER_SKIP;
       if (codeBlocks.size && inCode(n)) return NodeFilter.FILTER_SKIP;
+      if (lazyLists.size && lazyList(n.parentElement?.closest('[role=tablist]') ?? null)) return NodeFilter.FILTER_SKIP;
+      if (lazyPopups.size && [...lazyPopups].some((b) => b.contains(n))) return NodeFilter.FILTER_SKIP; // a marker's number
       if (range && !range.intersectsNode(n)) return NodeFilter.FILTER_SKIP;
       return NodeFilter.FILTER_ACCEPT;
     },
   });
 
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (n.nodeType === Node.ELEMENT_NODE && lazyLists.get(n as Element)) {
+      for (const tab of tabsOf(n as Element)) {
+        const name = textMap(tab);
+        if (/[\p{L}\p{N}]/u.test(name.text)) paragraphs.push({ block: tab, ...name, label: true, lazyTab: tab });
+      }
+      cur = null;
+      continue;
+    }
+    if (n.nodeType === Node.ELEMENT_NODE && lazyPopups.has(n as Element)) {
+      // No text: stands for the marker's pop-up until the reader opens it (expandLazy).
+      paragraphs.push({ block: n as Element, text: '', parts: [], lazyPopup: n as HTMLElement });
+      cur = null;
+      continue;
+    }
     if (n.nodeType === Node.ELEMENT_NODE && codeBlocks.has(n as Element)) {
       paragraphs.push({ block: n as Element, text: CODE_EXAMPLE, parts: [], code: true });
       cur = null;
@@ -404,7 +606,8 @@ function collectParagraphs(root: Element, range?: Range, opts: CollectOptions = 
     if (n.nodeType === Node.ELEMENT_NODE && (n as Element).tagName !== 'BR') {
       // A tab panel or expandable section: its tab or title comes first, as a heading. A slide: just a new paragraph.
       const control = labelFor(n as Element);
-      const label = control && !root.contains(control) ? null : control && textMap(control);
+      const inRoot = control && (root.contains(control) || (control.getRootNode() as ShadowRoot).host === n);
+      const label = control && !inRoot ? null : control && textMap(control);
       // Not when the title was just read as text (a title bar that isn't a <button>).
       const last = paragraphs.at(-1);
       if (control && label && /[\p{L}\p{N}]/u.test(label.text) && !(last && sameText(last.text, label.text))) {
@@ -437,7 +640,7 @@ function collectParagraphs(root: Element, range?: Range, opts: CollectOptions = 
   }
   // A section that repeats its title as a heading inside: the title is read once.
   return paragraphs
-    .filter((p) => /[\p{L}\p{N}]/u.test(p.text))
+    .filter((p) => p.lazyPopup || /[\p{L}\p{N}]/u.test(p.text))
     .filter((p, i, all) => !(i > 0 && all[i - 1].label && !p.label && sameText(all[i - 1].text, p.text)));
 }
 
@@ -460,12 +663,15 @@ export function appendText(map: TextMap, node: Text, from: number, to: number) {
   if (i < to) map.text += raw.slice(i, to).replace(/\s/g, ' ');
 }
 
+/** Icons drawn from a font by name ("keyboard_arrow_down"): the name isn't meant to be read. */
+const ICON_FONT = '[aria-hidden=true], mat-icon, .material-icons, .google-symbols, .google-material-icons, [class*="material-symbols"]';
+
 /** All text under an element as one paragraph's text map. */
 function textMap(el: Element): TextMap {
   const map: TextMap = { text: '', parts: [] };
   const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   for (let t = w.nextNode() as Text | null; t; t = w.nextNode() as Text | null) {
-    if (!t.nodeValue?.trim()) continue;
+    if (!t.nodeValue?.trim() || t.parentElement?.closest(ICON_FONT)) continue;
     if (map.text && !map.text.endsWith(' ')) map.text += ' ';
     appendText(map, t, 0, t.nodeValue.length);
   }
@@ -490,6 +696,12 @@ function rangeFor(map: TextMap, start: number, end: number): Range {
 }
 
 function segment(map: TextMap | Paragraph, out: Sentence[]) {
+  if ('lazyPopup' in map && map.lazyPopup) {
+    const range = document.createRange();
+    range.selectNode(map.lazyPopup);
+    out.push({ text: '', range, words: [], lazyPopup: map.lazyPopup });
+    return;
+  }
   if ('code' in map && map.code) {
     // The whole block is highlighted while "Code example." is said; there are no words to follow.
     const range = document.createRange();
@@ -517,7 +729,7 @@ function segment(map: TextMap | Paragraph, out: Sentence[]) {
         if (!w.isWordLike) continue;
         words.push({ text: w.segment, range: rangeFor(map, start + w.index, start + w.index + w.segment.length), charStart: w.index });
       }
-      out.push({ text, range: rangeFor(map, start, start + text.length), words });
+      out.push({ text, range: rangeFor(map, start, start + text.length), words, ...('lazyTab' in map && map.lazyTab ? { lazyTab: map.lazyTab } : {}) });
     }
   }
 }
