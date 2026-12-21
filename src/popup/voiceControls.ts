@@ -7,6 +7,12 @@ import { requestGpu } from '../shared/gpu';
 
 export const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 
+/** How far along a slider is, as --p, for a track that's filled up to the thumb. */
+function fill(el: HTMLInputElement) {
+  const min = +el.min || 0, max = +el.max || 100;
+  el.style.setProperty('--p', `${((+el.value - min) / (max - min)) * 100}%`);
+}
+
 export async function bindVoiceControls(opts: { voicePrefix: boolean } = { voicePrefix: true }) {
   const s = await loadSettings();
   const pre = (name: string) => (opts.voicePrefix ? `${name} · ` : '');
@@ -74,6 +80,8 @@ export async function bindVoiceControls(opts: { voicePrefix: boolean } = { voice
   const percent = (v: number) => `${Math.round(v * 100)}%`;
   $<HTMLInputElement>('volume').value = String(s.volume);
   $('volumeVal').textContent = percent(s.volume);
+  fill($('speed'));
+  fill($('volume'));
 
   $<HTMLInputElement>('selBtn').checked = s.selectionButton;
   $('selBtn').onchange = () => saveSettings({ selectionButton: $<HTMLInputElement>('selBtn').checked });
@@ -96,11 +104,13 @@ export async function bindVoiceControls(opts: { voicePrefix: boolean } = { voice
   $('speed').oninput = () => {
     const v = +$<HTMLInputElement>('speed').value;
     $('speedVal').textContent = `${v}×`;
+    fill($('speed'));
     saveSettings({ speed: v });
   };
   $('volume').oninput = () => {
     const v = +$<HTMLInputElement>('volume').value;
     $('volumeVal').textContent = percent(v);
+    fill($('volume'));
     saveSettings({ volume: v });
   };
 }

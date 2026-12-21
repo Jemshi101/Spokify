@@ -9,7 +9,9 @@ const host = (type: string) => sw({ type: 'host', payload: { type } });
 function renderStatus(s: HostStatus | undefined) {
   const active = !!s?.active;
   $('controls').hidden = !active;
-  $('toggle').textContent = s?.paused ? 'Resume' : 'Pause';
+  const toggle = $('toggle');
+  toggle.classList.toggle('paused', !!s?.paused);
+  toggle.setAttribute('aria-label', s?.paused ? 'Resume' : 'Pause');
   if (active && s) {
     const rt = s.stats?.genMs ? ` · ${(s.stats.audioSec / (s.stats.genMs / 1000)).toFixed(1)}× realtime` : '';
     const piperLabel = PIPER_VOICES.find((v) => v.id === s.voice)?.label;
@@ -59,7 +61,7 @@ async function init() {
     else window.close(); // the save dialog shows on the page (PDFs and Google Docs open in our reader first)
   };
   for (const a of ['prev', 'toggle', 'next', 'stop']) $(a).onclick = () => host(a);
-  $('settings').onclick = () => chrome.runtime.openOptionsPage();
+  $('settings').onclick = $('settingsBtn').onclick = () => chrome.runtime.openOptionsPage();
   $('saved').onclick = () => sw({ type: 'openSettings', section: 'saved' }).then(() => window.close());
   $('diag').onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL('diag.html') });
 

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.16.5
+
+A cleaner popup:
+
+- **Sliders look the same everywhere**: Speed and Volume have a thin track filled up to a round handle, instead of the browser's own slider (grey bars on Windows). They sit side by side, with the value on the right of each label. The settings page uses the same sliders.
+- **Menus** are all the same height with their own arrow, and long names (like the Auto engine) end in "…" instead of running past the edge. The settings page uses the same menus.
+- **Buttons have icons**: Read page, Read selection, Summarize and Save as audio, and a gear at the top for all settings.
+- **Player**: while reading, a tinted bar shows previous, a round play/pause, next and stop, with the reading status under it.
+- **Fits without scrolling**: the popup stays within the browser's 600px popup height, even with the player, a two-line status and the engine note showing.
+- Light and dark themes are both styled.
+
 ## 0.16.4
 
 Course pages that show their text only when you click were read in part. On Google Skills:

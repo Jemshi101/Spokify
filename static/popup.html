@@ -3,57 +3,141 @@
 <head>
 <meta charset="utf-8">
 <style>
-  :root { --bg:#fff; --fg:#1d1d1f; --muted:#666; --line:#dcdce2; --btn:#f4f4f7; --accent:#2f6fed; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#1d1d22; --fg:#ececf0; --muted:#a0a0aa; --line:#3a3a44; --btn:#2a2a31; } }
-  body { width: 300px; margin: 0; padding: 14px; font: 13px/1.4 system-ui, -apple-system, sans-serif; color: var(--fg); background: var(--bg); }
-  h1 { font-size: 14px; margin: 0 0 12px; }
-  .row { display: flex; gap: 6px; margin-bottom: 8px; }
-  button { flex: 1; padding: 8px 0; border: 1px solid var(--line); border-radius: 8px; background: var(--btn); color: var(--fg); cursor: pointer; font: inherit; }
-  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
-  label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
-  select { width: 100%; padding: 6px; border-radius: 6px; border: 1px solid var(--line); background: var(--btn); color: var(--fg); font: inherit; }
-  input[type=range] { width: 100%; accent-color: var(--accent); }
-  label.check { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-weight: normal; cursor: pointer; }
-  label.check input { margin: 0; }
-  .note { margin-top: 6px; font-size: 12px; line-height: 1.35; color: var(--muted); }
-  #msg { margin-top: 10px; font-size: 12px; color: var(--muted); min-height: 16px; }
-  .links { display: flex; justify-content: space-between; margin-top: 10px; }
-  .links a { color: var(--accent); cursor: pointer; font-size: 12px; }
-  .hint { font-size: 11px; color: var(--muted); margin-top: 8px; }
+  :root {
+    color-scheme: light dark;
+    --bg:#ffffff; --fg:#1d1d1f; --muted:#6b6b76; --line:#dedee5; --field:#f4f4f7; --hover:#ebebf0;
+    --accent:#2f6fed; --accent-hover:#2560d6; --accent-soft:rgba(47,111,237,.12); --track:#d9d9e1;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#1c1c21; --fg:#ececf1; --muted:#9d9da8; --line:#34343d; --field:#26262d; --hover:#2f2f37;
+      --accent:#4f86f7; --accent-hover:#6a99f8; --accent-soft:rgba(79,134,247,.16); --track:#3a3a44; }
+  }
+  * { box-sizing: border-box; }
+  body { width: 340px; margin: 0; padding: 12px 16px 10px; font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); background: var(--bg); }
+  svg { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  h1 { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 650; margin: 0; }
+  h1 img { width: 20px; height: 20px; }
+
+  button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 10px;
+    border: 1px solid var(--line); border-radius: 8px; background: var(--field); color: var(--fg); font: inherit; font-weight: 500; cursor: pointer; white-space: nowrap; }
+  button:hover { background: var(--hover); }
+  button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+  button.ghost { background: transparent; border-color: transparent; color: var(--muted); height: 28px; padding: 0 8px; }
+  button.ghost:hover { background: var(--hover); color: var(--fg); }
+  .icon-btn { width: 30px; padding: 0; }
+
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 4px; }
+
+  .player { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 6px; padding: 5px; border-radius: 10px; background: var(--accent-soft); }
+  .player[hidden] { display: none; }
+  .player button { width: 34px; padding: 0; border-radius: 50%; background: transparent; border-color: transparent; }
+  .player button:hover { background: var(--hover); }
+  .player #toggle { width: 38px; height: 38px; background: var(--accent); border-color: var(--accent); color: #fff; }
+  .player #toggle:hover { background: var(--accent-hover); }
+  .player #toggle svg { fill: currentColor; stroke: none; }
+  #toggle .i-play, #toggle.paused .i-pause { display: none; }
+  #toggle.paused .i-play { display: block; }
+
+  #msg { margin-top: 6px; font-size: 12px; color: var(--muted); min-height: 16px; text-align: center; overflow-wrap: anywhere; }
+  #msg:empty { display: none; }
+
+  hr { border: 0; border-top: 1px solid var(--line); margin: 10px 0; }
+  .field { margin-top: 10px; }
+  .field:first-of-type, .grid2 > .field { margin-top: 0; }
+  .sliders { margin-top: 10px; gap: 16px; }
+  .field > label, .field-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; font-weight: 500; color: var(--muted); margin-bottom: 5px; }
+  .field-head output { color: var(--fg); font-variant-numeric: tabular-nums; font-weight: 600; }
+
+  select { width: 100%; height: 30px; padding: 0 30px 0 10px; border: 1px solid var(--line); border-radius: 8px; color: var(--fg); font: inherit;
+    background: var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center;
+    appearance: none; -webkit-appearance: none; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; cursor: pointer; }
+  select:hover { border-color: var(--muted); }
+  select option { background: var(--bg); color: var(--fg); }
+
+  input[type=range] { --p: 50%; width: 100%; height: 18px; margin: 0; background: transparent; appearance: none; -webkit-appearance: none; cursor: pointer; }
+  input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--accent) var(--p), var(--track) var(--p)); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: #fff; border: 2px solid var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+  input[type=range]:hover::-webkit-slider-thumb { transform: scale(1.1); }
+  input[type=range]:focus-visible { outline: none; }
+  input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px var(--accent-soft); }
+
+  .note { margin-top: 6px; padding: 6px 10px; border-radius: 8px; background: var(--field); font-size: 11.5px; line-height: 1.35; color: var(--muted); }
+  .note[hidden] { display: none; }
+
+  label.check { display: flex; align-items: flex-start; gap: 8px; margin-top: 6px; font-size: 12.5px; color: var(--fg); cursor: pointer; }
+  label.check input { width: 15px; height: 15px; margin: 1px 0 0; flex: none; accent-color: var(--accent); cursor: pointer; }
+
+  .hint { margin-top: 10px; font-size: 11.5px; line-height: 1.4; color: var(--muted); }
+  kbd { font: 11px ui-monospace, monospace; padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; background: var(--field); }
+  .links { display: flex; justify-content: space-between; margin-top: 8px; }
+  .links a { color: var(--accent); cursor: pointer; font-size: 12px; text-decoration: none; }
+  .links a:hover { text-decoration: underline; }
 </style>
 </head>
 <body>
-  <h1>Spokify</h1>
-  <div class="row">
-    <button id="readPage" class="primary">Read page</button>
-    <button id="readSel">Read selection</button>
+  <header>
+    <h1><img src="icons/48.png" alt="">Spokify</h1>
+    <button id="settingsBtn" class="ghost icon-btn" title="All settings" aria-label="All settings">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+    </button>
+  </header>
+
+  <div class="grid2">
+    <button id="readPage" class="primary"><svg viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg>Read page</button>
+    <button id="readSel"><svg viewBox="0 0 24 24"><path d="M4 7V5h16v2M9 19h6M12 5v14"/></svg>Read selection</button>
   </div>
-  <div class="row">
-    <button id="summarize" title="Summarize this page (or the selected text) with the browser's built-in AI">✨ Summarize</button>
-    <button id="saveAudio" title="Save this page (or the selected text) as an audio file to listen to later">💾 Save as audio</button>
+  <div class="tools">
+    <button id="summarize" class="ghost" title="Summarize this page (or the selected text) with the browser's built-in AI"><svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>Summarize</button>
+    <button id="saveAudio" class="ghost" title="Save this page (or the selected text) as an audio file to listen to later"><svg viewBox="0 0 24 24"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Save as audio</button>
   </div>
-  <div class="row" id="controls" hidden>
-    <button id="prev">⏮</button>
-    <button id="toggle">Pause</button>
-    <button id="next">⏭</button>
-    <button id="stop">Stop</button>
+
+  <div class="player" id="controls" hidden>
+    <button id="prev" title="Previous sentence" aria-label="Previous sentence"><svg viewBox="0 0 24 24"><path d="M19 20 9 12l10-8zM5 19V5"/></svg></button>
+    <button id="toggle" title="Pause" aria-label="Pause">
+      <svg class="i-pause" viewBox="0 0 24 24"><rect x="6" y="4.5" width="4" height="15" rx="1"/><rect x="14" y="4.5" width="4" height="15" rx="1"/></svg>
+      <svg class="i-play" viewBox="0 0 24 24"><path d="M8 4.5v15a1 1 0 0 0 1.5.86l11-7.5a1 1 0 0 0 0-1.72l-11-7.5A1 1 0 0 0 8 4.5z"/></svg>
+    </button>
+    <button id="next" title="Next sentence" aria-label="Next sentence"><svg viewBox="0 0 24 24"><path d="m5 4 10 8-10 8zM19 5v14"/></svg></button>
+    <button id="stop" title="Stop" aria-label="Stop"><svg viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
   </div>
-  <label for="voice">Voice</label>
-  <select id="voice"></select>
-  <select id="stVoice" hidden></select>
-  <select id="piperVoice" hidden></select>
-  <select id="systemVoice" hidden></select>
-  <label for="speed">Speed <span id="speedVal"></span></label>
-  <input id="speed" type="range" min="0.5" max="3" step="0.25">
-  <label for="volume">Volume <span id="volumeVal"></span></label>
-  <input id="volume" type="range" min="0" max="1" step="0.05">
-  <label for="engine">Engine</label>
-  <select id="engine"></select>
-  <div id="engineNote" class="note" hidden></div>
+  <div id="msg" role="status"></div>
+
+  <hr>
+
+  <div class="field">
+    <label for="voice">Voice</label>
+    <select id="voice"></select>
+    <select id="stVoice" hidden></select>
+    <select id="piperVoice" hidden></select>
+    <select id="systemVoice" hidden></select>
+  </div>
+  <div class="grid2 sliders">
+    <div class="field">
+      <div class="field-head"><label for="speed">Speed</label><output id="speedVal" for="speed"></output></div>
+      <input id="speed" type="range" min="0.5" max="3" step="0.25">
+    </div>
+    <div class="field">
+      <div class="field-head"><label for="volume">Volume</label><output id="volumeVal" for="volume"></output></div>
+      <input id="volume" type="range" min="0" max="1" step="0.05">
+    </div>
+  </div>
+  <div class="field">
+    <label for="engine">Engine</label>
+    <select id="engine"></select>
+    <div id="engineNote" class="note" hidden></div>
+  </div>
+
+  <hr>
+
   <label class="check"><input type="checkbox" id="selBtn"> Show a Read button when I select text</label>
-  <label class="check"><input type="checkbox" id="hoverBtn"> While reading, show a play button next to the sentence I hover</label>
-  <div id="msg"></div>
-  <div class="hint">Tip: select text and press Read (or Alt+Shift+R) to hear just that; Alt+click a paragraph to start reading from there.</div>
+  <label class="check"><input type="checkbox" id="hoverBtn"> Show a play button on the sentence I hover</label>
+
+  <div class="hint">Select text, then Read or <kbd>Alt+Shift+R</kbd> to hear just that. <kbd>Alt</kbd>+click a paragraph to start there.</div>
   <div class="links"><a id="settings">All settings</a><a id="saved">Saved audio</a><a id="diag">Diagnostics</a></div>
   <script src="popup.js" type="module"></script>
 </body>
