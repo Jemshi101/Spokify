@@ -31,7 +31,14 @@
   .icon-btn { width: 30px; padding: 0; }
 
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 4px; }
+  .tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+  .tools button { height: 28px; background: transparent; border-color: var(--line); color: var(--fg); font-size: 12.5px; }
+  .tools button svg { width: 14px; height: 14px; color: var(--accent); }
+  .tools button:hover { background: var(--hover); border-color: var(--muted); }
+  .alert { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 8px 10px; border-radius: 8px; font-size: 12px; line-height: 1.35;
+    background: rgba(230,150,0,.14); border: 1px solid rgba(230,150,0,.45); }
+  .alert[hidden] { display: none; }
+  .alert button { height: 26px; flex: none; font-size: 12px; }
 
   .player { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 6px; padding: 5px; border-radius: 10px; background: var(--accent-soft); }
   .player[hidden] { display: none; }
@@ -92,9 +99,11 @@
     <button id="readSel"><svg viewBox="0 0 24 24"><path d="M4 7V5h16v2M9 19h6M12 5v14"/></svg>Read selection</button>
   </div>
   <div class="tools">
-    <button id="summarize" class="ghost" title="Summarize this page (or the selected text) with the browser's built-in AI"><svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>Summarize</button>
-    <button id="saveAudio" class="ghost" title="Save this page (or the selected text) as an audio file to listen to later"><svg viewBox="0 0 24 24"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Save as audio</button>
+    <button id="summarize" title="Summarize this page (or the selected text) with the browser's built-in AI"><svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>Summarize</button>
+    <button id="saveAudio" title="Save this page (or the selected text) as an audio file to listen to later"><svg viewBox="0 0 24 24"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Save as audio</button>
   </div>
+
+  <div class="alert" id="folderAlert" hidden><span>Spokify needs your permission to use its storage folder before it can load voices.</span><button id="folderAllow" class="primary">Allow access</button></div>
 
   <div class="player" id="controls" hidden>
     <button id="prev" title="Previous sentence" aria-label="Previous sentence"><svg viewBox="0 0 24 24"><path d="M19 20 9 12l10-8zM5 19V5"/></svg></button>

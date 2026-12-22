@@ -10,10 +10,14 @@ import { PiperVoice, estimateWordTimes } from './piper';
 import { SupertonicVoice, wordOffsets } from './supertonic';
 import { padLead } from './lead';
 import { gpuName, pickGpu, type GpuPick } from '../shared/gpu';
+import { ModelCache, activeFolder } from '../shared/folder';
 
 // Never load code from a CDN: ONNX Runtime's .mjs/.wasm ship inside the extension.
 env.wasmPaths = new URL('ort/', self.location.href).href;
 hfEnv.allowLocalModels = false;
+// Downloads go to the folder chosen in Settings → Storage when there is one, else the browser cache.
+hfEnv.useCustomCache = true;
+hfEnv.customCache = new ModelCache('transformers-cache');
 // CPU engine threads: ONNX Runtime picks the count (more was slower on an M1, whose extra cores are
 // efficiency cores). `?threads=N` on the worker URL overrides it for benchmarks.
 const threadParam = Number(new URL(self.location.href).searchParams.get('threads'));
@@ -120,6 +124,8 @@ async function unload() {
 }
 
 async function load({ engine = 'auto', voice }: { engine?: EngineChoice; voice?: string }): Promise<LoadInfo> {
+  // A chosen folder that isn't allowed now: fail before downloading anything into the browser's storage.
+  await activeFolder();
   const gpu = await hasWebGPU();
   // Kokoro fp32 on WebGPU (fp16 is faster but garbled); without WebGPU, Supertonic on the CPU.
   const target: EngineId = engine in ENGINES ? (engine as EngineId) : gpu ? 'webgpu-fp32' : 'supertonic';

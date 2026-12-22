@@ -2,7 +2,8 @@
 import { loadSettings, saveSettings, type CodeBlocks, type SummaryLength, type SummaryType } from '../shared/settings';
 import { STARTING_MESSAGE, browserAi, downloadModel, stateMessage, summaryState } from '../shared/summarize';
 import { MAX_PRONUNCIATIONS, cleanPronunciations, type Pronunciation } from '../shared/pronounce';
-import { clock, deleteAudio, downloadAudio, getAudio, listAudio, sizeLabel } from '../shared/library';
+import { clock, deleteAudio, downloadAudio, getAudio, listAudio, moveSavedAudio, sizeLabel } from '../shared/library';
+import { AUDIO_DIR, VOICES_DIR, folderStatus, getFolder, moveModelsToFolder, moveTree, requestAccess, setFolder, treeSize } from '../shared/folder';
 import { PAGE_KEYS, pageKeyText } from '../shared/shortcuts';
 import { HIGHLIGHT_PRESETS, SENTENCE_ALPHA, WORD_ALPHA, highlightColors, rgba, type HighlightColors } from '../shared/highlight';
 import { $, bindVoiceControls } from '../popup/voiceControls';
@@ -105,12 +106,96 @@ async function shortcuts() {
   };
 }
 
+const size = (bytes: number) => {
+  const mb = Math.round(bytes / 1e6);
+  return mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${mb} MB`;
+};
+
+/** Re-lists saved audio (after files move between the browser and the folder). */
+let refreshSaved = () => {};
+
 async function storage() {
+  const status = await folderStatus();
   const est = await navigator.storage?.estimate?.().catch(() => null);
-  const mb = est?.usage ? Math.round(est.usage / 1e6) : 0;
-  $('storageMsg').textContent = mb
-    ? `Downloaded voices and saved audio take about ${mb >= 1000 ? `${(mb / 1000).toFixed(1)} GB` : `${mb} MB`} on this computer. Voices stay until you remove Spokify; delete saved audio above.`
-    : 'No voices downloaded yet. The first time you read, Spokify downloads the voice it needs.';
+  const inBrowser = est?.usage ?? 0;
+  const root = status.kind === 'folder' && status.allowed ? await getFolder() : null;
+  const inFolder = root ? await treeSize(root).catch(() => 0) : 0;
+  $('storageWhere').textContent =
+    status.kind === 'browser' ? "the browser's own storage, in your browser profile on the system drive" : `the folder “${status.name}” you chose`;
+  $('storageAllow').hidden = !(status.kind === 'folder' && !status.allowed);
+  $('storageAllowNote').hidden = $('storageAllow').hidden;
+  $('storageReset').hidden = status.kind === 'browser';
+  $('storageChoose').textContent = status.kind === 'browser' ? 'Choose a folder…' : 'Choose another folder…';
+  const parts: string[] = [];
+  if (status.kind === 'folder' && status.allowed) parts.push(`${size(inFolder)} in “${status.name}”`);
+  if (inBrowser > 5e6) parts.push(`${size(inBrowser)} in the browser's storage`);
+  $('storageMsg').textContent =
+    status.kind === 'folder' && !status.allowed
+      ? ''
+      : parts.length
+        ? `Downloaded voices and saved audio take ${parts.join(', and ')}.`
+        : 'No voices downloaded yet. The first time you read, Spokify downloads the voice it needs.';
+}
+
+function storageControls() {
+  const msg = (text: string) => ($('folderMsg').textContent = text);
+  const busy = (on: boolean) => {
+    for (const id of ['storageChoose', 'storageAllow', 'storageReset']) $<HTMLButtonElement>(id).disabled = on;
+  };
+  const run = async (fn: () => Promise<void>) => {
+    busy(true);
+    try {
+      await fn();
+    } catch (e) {
+      if ((e as DOMException).name !== 'AbortError') msg(`Couldn't change the storage folder: ${(e as Error).message}`);
+    } finally {
+      busy(false);
+      await storage();
+      refreshSaved();
+    }
+  };
+
+  $('storageChoose').onclick = () =>
+    run(async () => {
+      const picker = (window as unknown as { showDirectoryPicker?(o: object): Promise<FileSystemDirectoryHandle> }).showDirectoryPicker;
+      if (!picker) throw new Error('this browser has no folder picker');
+      const picked = await picker({ id: 'spokify-storage', mode: 'readwrite', startIn: 'documents' });
+      // Spokify's files go in a "Spokify" folder inside the one picked (unless that is it), so picking
+      // a whole drive doesn't scatter them over it.
+      const root = picked.name === 'Spokify' ? picked : await picked.getDirectoryHandle('Spokify', { create: true });
+      if (!(await requestAccess(root))) throw new Error('access to the folder was not allowed');
+      const old = await getFolder();
+      if (old && (await old.isSameEntry(root))) return void msg(`Already using “${root.name}”.`);
+      msg('Moving your files…');
+      let moved = 0;
+      if (old && (await requestAccess(old).catch(() => false))) {
+        for (const name of [VOICES_DIR, AUDIO_DIR]) {
+          const from = await old.getDirectoryHandle(name).catch(() => null);
+          if (from) await moveTree(from, await root.getDirectoryHandle(name, { create: true }));
+        }
+      }
+      await setFolder(root);
+      moved += await moveModelsToFolder((done, total) => total && msg(`Moving downloaded voices… ${done} of ${total} files`));
+      moved += await moveSavedAudio(true, root);
+      const where = picked.name === 'Spokify' ? `“${picked.name}”` : `a “Spokify” folder inside “${picked.name}”`;
+      msg(`Spokify now keeps downloaded voices and saved audio in ${where}.${moved ? ` ${moved} file${moved === 1 ? '' : 's'} moved there from the browser's storage.` : ''}`);
+    });
+
+  $('storageAllow').onclick = () =>
+    run(async () => {
+      const h = await getFolder();
+      if (h && (await requestAccess(h))) msg('Access allowed. Spokify can use the folder again.');
+      else msg("Access wasn't allowed. Spokify can't load voices until it is, or until you use the browser's storage again.");
+    });
+
+  $('storageReset').onclick = () =>
+    run(async () => {
+      const h = await getFolder();
+      if (!h || !confirm(`Keep voices and saved audio in the browser's storage again?\n\nSaved audio moves back from “${h.name}”. Downloaded voices stay in the folder (delete it yourself if you don't need it), and Spokify downloads a voice again the next time it reads.`)) return;
+      const moved = (await requestAccess(h).catch(() => false)) ? await moveSavedAudio(false, h) : 0;
+      await setFolder(null);
+      msg(`Using the browser's storage again.${moved ? ` ${moved} saved audio file${moved === 1 ? '' : 's'} moved back.` : ''}`);
+    });
 }
 
 function about() {
@@ -230,8 +315,8 @@ async function saved() {
         b.onclick = fn;
       };
       btn('▶', 'Play', async () => {
-        const file = await getAudio(f.id);
-        if (!file) return render();
+        const file = await getAudio(f.id).catch((e) => void alert(`Can't play it: ${(e as Error).message}.`));
+        if (!file) return;
         if (player.src) URL.revokeObjectURL(player.src);
         player.src = URL.createObjectURL(file.blob);
         player.hidden = false;
@@ -240,7 +325,7 @@ async function saved() {
         render();
       });
       btn('Download', `Download ${f.title}`, async () => {
-        const file = await getAudio(f.id);
+        const file = await getAudio(f.id).catch((e) => void alert(`Can't download it: ${(e as Error).message}.`));
         if (file) downloadAudio(file);
       });
       btn('Delete', 'Delete this file', async () => {
@@ -256,6 +341,7 @@ async function saved() {
       });
     }
   };
+  refreshSaved = () => void render();
   // A file saved while this page is open shows up at once.
   chrome.runtime.onMessage.addListener((msg) => {
     if (msg?.target === 'ui' && msg.type === 'export' && msg.state === 'done') render().then(storage);
@@ -337,6 +423,7 @@ async function highlightColorsSection() {
 async function init() {
   about();
   await Promise.all([voices(), pronunciation(), saved(), codeBlocks(), summaries(), shortcuts(), storage(), highlightColorsSection()]);
+  storageControls();
   const target = location.hash && document.getElementById(location.hash.slice(1));
   if (target) {
     target.scrollIntoView({ block: 'start' });

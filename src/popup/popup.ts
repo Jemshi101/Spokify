@@ -2,6 +2,7 @@ import { PIPER_VOICES, SUPERTONIC_VOICES } from '../shared/settings';
 import type { HostStatus, UiEvent } from '../shared/messages';
 import { pageKeyText, withKey } from '../shared/shortcuts';
 import { $, bindVoiceControls } from './voiceControls';
+import { folderStatus, getFolder, requestAccess } from '../shared/folder';
 
 const sw = (msg: object) => chrome.runtime.sendMessage({ target: 'sw', ...msg });
 const host = (type: string) => sw({ type: 'host', payload: { type } });
@@ -77,6 +78,15 @@ async function init() {
     ['stop', 'Stop', keys['stop-reading'] || pageKeyText('stop')],
   ];
   for (const [id, label, key] of tips) $(id).title = withKey(label, key);
+
+  // A storage folder (Settings → Storage) the browser no longer lets Spokify use.
+  const folder = await folderStatus().catch(() => null);
+  $('folderAlert').hidden = !(folder?.kind === 'folder' && !folder.allowed);
+  $('folderAllow').onclick = async () => {
+    const h = await getFolder();
+    if (h && (await requestAccess(h).catch(() => false))) $('folderAlert').hidden = true;
+    else sw({ type: 'openSettings', section: 'storage' }).then(() => window.close());
+  };
 
   renderStatus(await host('status'));
   sw({ type: 'host', payload: { type: 'warmup' } }); // start loading the model while the user decides

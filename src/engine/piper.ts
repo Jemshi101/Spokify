@@ -1,5 +1,6 @@
 // Piper (VITS) voices on the CPU: small (~63 MB), fast, natural-sounding. The engine for computers
 // whose graphics are too slow for Kokoro. Models and configs come from rhasspy/piper-voices.
+import { ModelCache } from '../shared/folder';
 import * as ort from 'onnxruntime-web';
 import { piperUrls } from '../shared/settings';
 
@@ -63,7 +64,7 @@ type Progress = (file: string, loaded: number, total: number) => void;
 
 /** Downloads once into Cache Storage, reporting progress; later loads come from the cache. */
 async function cachedFetch(url: string, onProgress?: Progress): Promise<ArrayBuffer> {
-  const cache = await caches.open('spokify-piper');
+  const cache = new ModelCache('spokify-piper');
   const hit = await cache.match(url);
   if (hit) return hit.arrayBuffer();
   const r = await fetch(url);
@@ -86,7 +87,7 @@ async function cachedFetch(url: string, onProgress?: Progress): Promise<ArrayBuf
 
 /** Keeps at most a few voices cached (each ~63 MB). */
 async function trimCache(keep: string[]) {
-  const cache = await caches.open('spokify-piper');
+  const cache = new ModelCache('spokify-piper');
   const reqs = await cache.keys();
   const voices = [...new Set(reqs.map((r) => r.url.replace(/\.onnx(\.json)?$/, '')))];
   for (const v of voices.slice(0, Math.max(0, voices.length - 3))) {

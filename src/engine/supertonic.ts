@@ -1,6 +1,7 @@
 // Supertonic (Supertone Inc.): a flow-matching TTS that reads plain characters (no phonemizer).
 // Pipeline ported from the MIT-licensed browser example in supertone-inc/supertonic (web/helper.js);
 // model weights are OpenRAIL-M. Files come from the supertone-oss-archive Hugging Face mirror.
+import { ModelCache } from '../shared/folder';
 import * as ort from 'onnxruntime-web';
 import { leadingSilence } from './lead';
 
@@ -112,7 +113,7 @@ export function maxDuration(text: string, predicted: number): number {
 type Progress = (file: string, loaded: number, total: number) => void;
 
 async function cachedFetch(url: string, onProgress?: Progress): Promise<ArrayBuffer> {
-  const cache = await caches.open('spokify-supertonic');
+  const cache = new ModelCache('spokify-supertonic');
   const hit = await cache.match(url);
   if (hit) return hit.arrayBuffer();
   const r = await fetch(url);

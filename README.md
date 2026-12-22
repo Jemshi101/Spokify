@@ -30,7 +30,7 @@ npm run demo           # docs/demo.gif + docs/sample.m4a for this README (needs 
 
 Load `dist/` as an unpacked extension: `chrome://extensions` (or `opera://extensions`, `edge://extensions`) → Developer mode → Load unpacked.
 
-The manifest pins the extension id (`llacpmmoocpaoaijceajaknlbdedennp`) with a public `key`, so every build and folder is the same extension. To update without re-downloading voices, replace the folder's files (or load the new folder) and press reload in the extensions page; **removing** the extension deletes its downloaded voices (browser policy). The private key is in `.keys/` (git-ignored) and is only needed to pack a `.crx`.
+The manifest pins the extension id (`llacpmmoocpaoaijceajaknlbdedennp`) with a public `key`, so every build and folder is the same extension. To update without re-downloading voices, replace the folder's files (or load the new folder) and press reload in the extensions page; **removing** the extension deletes its downloaded voices (browser policy), unless they're in a storage folder you chose. The private key is in `.keys/` (git-ignored) and is only needed to pack a `.crx`.
 
 ## Publish (Chrome Web Store, Opera add-ons)
 
@@ -64,6 +64,7 @@ The store zip is `dist/` without the manifest `key` (the Chrome Web Store reject
   - **Opera**: Opera's **Web AI** (preview since October 2026; Gemma, or Apple's on-device model on Macs) provides the same API. It is off by default: Settings → **Web AI API** → **Enable Web AI API**, which installs Opera's inference engine and models. Macs with Apple silicon and 64-bit Windows only. Until it's on, the panel explains how to turn it on.
   - Firefox and other browsers offer no model; the panel says so.
 - **Highlight colors**: Settings → Reading → **Highlight colors**: Amber (default), Sky, Mint, Rose, Lavender, High contrast, or **Custom** (pick the sentence, word and word-text colors), with a preview; applies at once, even mid-read
+- **Storage folder** (Settings → Storage → **Choose a folder…**): keeps downloaded voices and saved audio in a "Spokify" folder on another drive instead of the browser profile on the system drive. Files already downloaded move there; saved audio becomes ordinary audio files in its "saved audio" folder. The browser may ask again for permission to use the folder after a restart (choose "Allow on every visit" to stop that); until it's allowed, the popup shows **Allow access** and Spokify doesn't download voices anywhere else. **Use the browser's storage again** moves saved audio back.
 - **Settings page** (popup → **All settings**): voice with a sample, speed, reading buttons, highlight colors, AI summaries (model status and download, style, length), shortcuts, storage, version
 
 First use downloads the voice (Kokoro ~330 MB, or a Piper voice ~63 MB; cached afterwards); the welcome page does this with a progress bar.

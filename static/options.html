@@ -208,7 +208,16 @@
 
   <section id="storage">
     <h2>Storage</h2>
-    <p id="storageMsg" class="lead" style="margin:0"></p>
+    <p class="lead">Downloaded voices (60 to 330 MB each) and saved audio. To keep them off the system drive, choose a folder on another drive: Spokify puts its files in a “Spokify” folder inside it.</p>
+    <p style="margin:0">Kept in <b id="storageWhere"></b>.</p>
+    <p id="storageAllowNote" class="note" hidden>Your browser needs your permission to let Spokify use this folder again (browsers ask after a restart unless you choose “Allow on every visit”). Until then Spokify can't load voices.</p>
+    <p id="storageMsg" class="note"></p>
+    <div class="row">
+      <button id="storageAllow" class="primary" hidden>Allow access</button>
+      <button id="storageChoose">Choose a folder…</button>
+      <button id="storageReset" hidden>Use the browser's storage again</button>
+    </div>
+    <p id="folderMsg" class="note" role="status"></p>
   </section>
 
   <section id="about">

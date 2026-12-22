@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.16.6
+
+- **Choose where Spokify keeps its files** (Settings → Storage → **Choose a folder…**): downloaded voices (60 to 330 MB each) and saved audio can live in a folder on another drive instead of the browser profile on the system drive. Spokify puts them in a "Spokify" folder inside the one you pick: voices in `voices`, and saved audio as ordinary audio files in `saved audio`. Voices and saved audio already downloaded move there, without downloading anything again. **Choose another folder…** moves everything to the new folder; **Use the browser's storage again** moves saved audio back. Voices in the folder survive removing Spokify: pick the same folder after reinstalling and nothing downloads again.
+- The browser may ask again for permission to use the folder after a restart (choose "Allow on every visit" to stop that). Until it's allowed, the popup shows **Allow access**, and Spokify doesn't download voices to the system drive in the meantime.
+- **Summarize** and **Save as audio** in the popup are proper outlined buttons again; in 0.16.5 they were hard to see.
+
 ## 0.16.5
 
 A cleaner popup:
