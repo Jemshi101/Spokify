@@ -76,6 +76,16 @@ function linkDensity(el: Element): number {
 }
 
 /**
+ * A section whose text shows only on a click, so it scores nothing until then: markers that open a
+ * pop-up, tabs, or an accordion built as a custom element (Google Skills video transcripts).
+ */
+function revealsText(el: Element): boolean {
+  if (el.querySelector('[aria-haspopup=dialog][aria-controls],[aria-haspopup=dialog][aria-owns],[role=tab]')) return true;
+  for (const e of el.querySelectorAll('*')) if (e.shadowRoot && shadowDisclosureFor(e)) return true;
+  return false;
+}
+
+/**
  * Readability-style scoring on the live DOM: text containers give points to their parent and
  * half to the grandparent. If the winner has strong siblings (e.g. Wikipedia's per-section
  * <section> wrappers), their common parent is used instead.
@@ -133,7 +143,7 @@ export function findArticleRoot(doc: Document = document): Element {
     const sig = signature(entry);
     const min = weight(entry) * 0.1;
     const current = entry;
-    const alike = [...parent.children].filter((c) => c !== current && signature(c) === sig && weight(c) > Math.max(min, 3));
+    const alike = [...parent.children].filter((c) => c !== current && signature(c) === sig && (weight(c) > Math.max(min, 3) || revealsText(c)));
     if (alike.length) list = parent;
     entry = parent;
   }

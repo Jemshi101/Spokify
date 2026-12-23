@@ -171,6 +171,38 @@ document.querySelectorAll('.lg-m').forEach((m) => m.addEventListener('click', ()
 document.getElementById('flip').addEventListener('click', () => document.getElementById('card').classList.toggle('flipped'));
 </script></body></html>`;
 
+// A lesson whose later sections show text only on click (Google Skills): one long text section, then a video
+// whose transcript sits in a collapsed custom-element accordion, a short title, and markers on a picture.
+const QUIET_SECTIONS = `<!doctype html><html><head><title>Quiet sections</title><style>
+.hs{position:relative;width:600px;height:300px}.hs img{width:100%;height:100%;display:block;background:#ccd}.hs button{position:absolute;width:32px;height:32px}
+</style></head><body><div class="lesson">
+<div class="sec"><div class="rt"><h1>Skills course</h1><p>Imagine a new employee who forgets everything overnight, and has to reread the whole company handbook every single morning, which is slow.</p><p>Agent skills turn your assistant into a team member who knows the rules, and reads the manual only when it needs to, which saves time.</p></div></div>
+<div class="sec"><acc-item title="Transcript"><p>The transcript says skills are portable handbooks for agents.</p></acc-item></div>
+<div class="sec"><div class="rt"><p><strong>Course outline</strong></p></div></div>
+<div class="sec"><div class="hs"><img alt="Modules">
+<button aria-label="Open hotspot overlay" aria-haspopup="dialog" aria-owns="qo-0" style="top:80%;left:20%">+</button>
+<button aria-label="Open hotspot overlay" aria-haspopup="dialog" aria-owns="qo-1" style="top:80%;left:70%">+</button>
+</div></div>
+</div><div id="overlays"></div>
+<script>
+customElements.define('acc-item', class extends HTMLElement {
+  connectedCallback() {
+    const s = this.attachShadow({ mode: 'open' });
+    s.innerHTML = '<style>.r{visibility:hidden;height:0}.open .r{visibility:visible;height:auto}</style><div class="w"><div role="button" tabindex="0" id="h" aria-controls="r" aria-expanded="false"><span>' + this.getAttribute('title') + '</span></div><div role="region" class="r" id="r"><slot></slot></div></div>';
+    const h = s.getElementById('h');
+    h.addEventListener('click', () => { const open = h.getAttribute('aria-expanded') !== 'true'; h.setAttribute('aria-expanded', String(open)); s.querySelector('.w').classList.toggle('open', open); });
+  }
+});
+const pops = [['Module one', 'Module one explores a retail use case.'], ['Module two', 'Module two builds custom skills.']];
+const box = document.getElementById('overlays');
+document.querySelectorAll('.hs button').forEach((b, k) => b.addEventListener('click', () => {
+  const wasOpen = !!document.getElementById('qo-' + k);
+  box.textContent = '';
+  if (wasOpen) return;
+  setTimeout(() => { box.innerHTML = '<div role="dialog" id="qo-' + k + '"><h3>' + pops[k][0] + '</h3><p>' + pops[k][1] + '</p></div>'; }, 30);
+}));
+</script></body></html>`;
+
 const COURSE = `<!doctype html><html><head><title>Lesson</title><style>html,body{margin:0;height:100%;overflow:hidden}#scroller{height:100%;overflow:auto}.gap{height:1600px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}</style></head><body>
 <header class="bar"><h1>Introduction to agents</h1></header>
 <div id="scroller"><main><div class="lesson">
@@ -247,6 +279,7 @@ const server = http
     if (req.url === '/framed') return res.writeHead(200, { 'content-type': 'text/html' }).end(FRAMED(server.address().port));
     if (req.url === '/framed-lesson') return res.writeHead(200, { 'content-type': 'text/html' }).end(FRAMED_LESSON);
     if (req.url === '/hotspots') return res.writeHead(200, { 'content-type': 'text/html' }).end(HOTSPOTS);
+    if (req.url === '/quiet-sections') return res.writeHead(200, { 'content-type': 'text/html' }).end(QUIET_SECTIONS);
     if (req.url === '/lazy-tabs') return res.writeHead(200, { 'content-type': 'text/html' }).end(LAZY_TABS);
     if (req.url === '/evolve') return res.writeHead(200, { 'content-type': 'text/html' }).end(EVOLVE);
     if (req.url === '/releases') return res.writeHead(200, { 'content-type': 'text/html' }).end(RELEASES);
@@ -961,6 +994,23 @@ try {
       !!atShip && shipOpen, JSON.stringify({ atShip: !!atShip, shipOpen }));
     await waitFor(async () => (await state()).word, 5000);
     await call({ type: 'host', payload: { type: 'stop' } });
+    await sleep(500);
+  }
+
+  // --- a lesson whose later sections have text only after a click: still read whole
+  {
+    await setSettings({ engine: 'system', voice: 'af_heart', speed: 2 });
+    const qSegs = segsOf();
+    await page.goto(`${base}/quiet-sections`);
+    await page.bringToFront();
+    await call({ type: 'extract', mode: 'page', tabId });
+    const qs = await Promise.race([qSegs, sleep(30000).then(() => [])]);
+    await waitFor(async () => (await state()).word, 10000); // stopping speech as it starts can wedge Chrome's voices
+    await call({ type: 'host', payload: { type: 'stop' } });
+    const order = ['Skills course', 'Imagine a new employee', 'Agent skills turn', 'Transcript', 'The transcript says', 'Course outline', 'Module one', 'Module one explores', 'Module two', 'Module two builds']
+      .map((w) => qs.findIndex((t) => t.startsWith(w)));
+    check('a lesson is read whole when its later sections show text only on click (transcript, markers)',
+      order.every((i, k) => i >= 0 && (k === 0 || i > order[k - 1])), JSON.stringify(qs));
     await sleep(500);
   }
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.8
+
+- **Lessons are read whole when their later sections show text only on click** (for example the Google Skills lesson "Build Agent Skills with Google"): the video transcript (read after its **Transcript** title, expanding it when reached), short titles like "Course outline", and each marker's pop-up ("Click each marker to reveal content") are read. Before, only the first text section was read, because the rest showed almost no text until clicked.
+
 ## 0.16.7
 
 - **Marker pop-ups in Articulate Rise lessons are read** (for example Google Skills courses such as "The local ADK development loop"): each marker's description is read right after its title, and reading opens the pop-up when it gets there. Before, only the titles were read, because the page hides the description from screen readers until the marker is clicked.
