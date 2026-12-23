@@ -39,6 +39,7 @@ const SKIP_HARD = [
   'details:not([open])',
 ];
 const SKIP_SELECTOR = [...SKIP_HARD, '[aria-hidden=true]', '[hidden]'].join(',');
+const SKIP_HARD_SELECTOR = [...SKIP_HARD, '[hidden]'].join(',');
 /** Inside the back of a flip card, which is hidden from everyone until it's turned over. */
 const SKIP_ON_CARD_BACK = [...SKIP_HARD, '[class*="tooltip" i]'].join(',');
 
@@ -517,6 +518,9 @@ function collectParagraphs(root: Element, range?: Range, opts: CollectOptions = 
   // visibility:hidden on a stacked slide) doesn't count inside them.
   const opened: Element[] = [];
   const insideOpened = (el: Element) => opened.some((o) => o.contains(el));
+  /** Inside a section whose expand button says it's collapsed. */
+  const insideCollapsed = (el: Element) =>
+    opened.some((o) => o.contains(el) && (disclosureFor(o) ?? shadowDisclosureFor(o))?.getAttribute('aria-expanded') === 'false');
   const blockOf = opts.blockOf ?? ((el: Element): Element => {
     for (let e: Element | null = el; e; e = e.parentElement) {
       if (e === root || !INLINE.has(styleOf(e).display)) return e;
@@ -567,7 +571,12 @@ function collectParagraphs(root: Element, range?: Range, opts: CollectOptions = 
         }
         const st = styleOf(el);
         const hidden = st.hidden || (st.invisible && !insideOpened(el));
-        if (el !== root && (el.matches(SKIP_SELECTOR) || isUnlikely(el) || hidden)) return NodeFilter.FILTER_REJECT;
+        // In a collapsed section, text is often marked aria-hidden until it's expanded (Articulate Rise
+        // marker pop-ups): read it, as the section is. Icons drawn from a font stay skipped.
+        const hiddenTillOpened = !range && el.getAttribute('aria-hidden') === 'true' && insideCollapsed(el) && !el.matches(ICON_ONLY);
+        if (el !== root && ((el.matches(SKIP_SELECTOR) && !(hiddenTillOpened && !el.matches(SKIP_HARD_SELECTOR))) || isUnlikely(el) || hidden)) {
+          return NodeFilter.FILTER_REJECT;
+        }
         if (!range && sayCodeExample && isCodeBlock(el)) {
           codeBlocks.add(el);
           return NodeFilter.FILTER_ACCEPT;
@@ -664,7 +673,8 @@ export function appendText(map: TextMap, node: Text, from: number, to: number) {
 }
 
 /** Icons drawn from a font by name ("keyboard_arrow_down"): the name isn't meant to be read. */
-const ICON_FONT = '[aria-hidden=true], mat-icon, .material-icons, .google-symbols, .google-material-icons, [class*="material-symbols"]';
+const ICON_ONLY = 'mat-icon, .material-icons, .google-symbols, .google-material-icons, [class*="material-symbols"]';
+const ICON_FONT = `[aria-hidden=true], ${ICON_ONLY}`;
 
 /** All text under an element as one paragraph's text map. */
 function textMap(el: Element): TextMap {

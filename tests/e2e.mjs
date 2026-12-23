@@ -135,6 +135,10 @@ const HOTSPOTS = `<!doctype html><html><head><title>Hotspots</title><style>
 <div class="side b"><p>The card back gives the answer.</p></div></div></div>
 <p>After the card comes an accordion.</p>
 <acc-item id="acc-step" title="Step one: kickoff"><p>The kickoff step locks in the goal and the scope.</p></acc-item>
+<div class="lg"><img alt="Pipeline" style="width:400px;height:200px;display:block;background:#dde"><ol>
+<li><button class="lg-m" aria-controls="bub-0" aria-expanded="false" aria-label="Marker, Plan marker, 1, Not viewed"><i class="icon" aria-hidden="true"></i></button><div class="bubble"><dialog id="bub-0" aria-hidden="true"><h2><span>Plan marker</span></h2><button aria-label="Close modal">x</button><div class="desc" aria-hidden="true"><p>The plan bubble says what the team wants to reach.</p></div></dialog></div></li>
+<li><button class="lg-m" aria-controls="bub-1" aria-expanded="false" aria-label="Marker, Ship marker, 2, Not viewed"><i class="icon" aria-hidden="true"></i></button><div class="bubble"><dialog id="bub-1" aria-hidden="true"><h2><span>Ship marker</span></h2><button aria-label="Close modal">x</button><div class="desc" aria-hidden="true"><p>The ship bubble says the agent goes live.</p></div></dialog></div></li>
+</ol></div>
 <p>The lesson ends after the accordion.</p>
 </article></main><div id="overlays"></div>
 <script>
@@ -153,6 +157,16 @@ document.querySelectorAll('.hs button').forEach((b, k) => b.addEventListener('cl
   box.textContent = '';
   if (wasOpen) return;
   setTimeout(() => { box.innerHTML = '<div role="dialog" id="ov-' + k + '"><h3>' + pops[k][0] + '</h3><p>' + pops[k][1] + '</p></div>'; }, 30);
+}));
+// Articulate Rise labeled graphic: each marker opens its bubble (a dialog) and un-hides its description.
+document.querySelectorAll('.lg-m').forEach((m) => m.addEventListener('click', () => {
+  const open = m.getAttribute('aria-expanded') !== 'true';
+  document.querySelectorAll('.lg-m').forEach((o) => {
+    const d = document.getElementById(o.getAttribute('aria-controls'));
+    const on = o === m && open;
+    o.setAttribute('aria-expanded', String(on)); d.open = on; d.setAttribute('aria-hidden', String(!on));
+    d.querySelector('.desc').setAttribute('aria-hidden', String(!on));
+  });
 }));
 document.getElementById('flip').addEventListener('click', () => document.getElementById('card').classList.toggle('flipped'));
 </script></body></html>`;
@@ -926,10 +940,10 @@ try {
     await page.bringToFront();
     await call({ type: 'extract', mode: 'page', tabId });
     const hs = await Promise.race([hSegs, sleep(30000).then(() => [])]);
-    const order = ['Click each marker', 'Reason step', 'The reason pop-up says', 'Act step', 'The act pop-up says', 'Between the picture', 'The card front', 'The card back', 'After the card', 'Step one: kickoff', 'The kickoff step', 'The lesson ends']
+    const order = ['Click each marker', 'Reason step', 'The reason pop-up says', 'Act step', 'The act pop-up says', 'Between the picture', 'The card front', 'The card back', 'After the card', 'Step one: kickoff', 'The kickoff step', 'Plan marker', 'The plan bubble says', 'Ship marker', 'The ship bubble says', 'The lesson ends']
       .map((w) => hs.findIndex((t) => t.startsWith(w)));
     check('markers on a picture are read: each pop-up, in order, in place of its marker',
-      order.every((i, k) => i >= 0 && (k === 0 || i === order[k - 1] + 1)) && !hs.some((t) => /^\d$|Open hotspot/.test(t)), JSON.stringify(hs));
+      order.every((i, k) => i >= 0 && (k === 0 || i === order[k - 1] + 1)) && !hs.some((t) => /^\d$|Open hotspot|Close modal|Marker,/.test(t)), JSON.stringify(hs));
     const atAct = await waitFor(async () => /act pop-up/.test((await state()).sentence ?? ''), 30000);
     const actOpen = await page.evaluate(() => !!document.getElementById('ov-1') && !document.getElementById('ov-0'));
     check('reading opens a marker\'s pop-up and highlights it when it gets there', !!atAct && actOpen, JSON.stringify({ state: await state(), actOpen }));
@@ -941,6 +955,10 @@ try {
     const stepOpen = await page.evaluate(() => document.getElementById('acc-step').shadowRoot.getElementById('h').getAttribute('aria-expanded') === 'true');
     check('an accordion built as a custom element is read (its title once, no icon name) and expanded when reached',
       !!atStep && stepOpen && hs.filter((t) => t === 'Step one: kickoff').length === 1 && !hs.some((t) => /keyboard_arrow/.test(t)), JSON.stringify({ atStep: !!atStep, stepOpen }));
+    const atShip = await waitFor(async () => /ship bubble/.test((await state()).sentence ?? ''), 30000);
+    const shipOpen = await page.evaluate(() => document.getElementById('bub-1').open && !document.getElementById('bub-0').open);
+    check('a marker bubble whose text is aria-hidden until opened (Articulate Rise) is read after its title and opened when reached',
+      !!atShip && shipOpen, JSON.stringify({ atShip: !!atShip, shipOpen }));
     await waitFor(async () => (await state()).word, 5000);
     await call({ type: 'host', payload: { type: 'stop' } });
     await sleep(500);

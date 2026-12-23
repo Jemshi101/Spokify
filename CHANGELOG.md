@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.16.7
+
+- **Marker pop-ups in Articulate Rise lessons are read** (for example Google Skills courses such as "The local ADK development loop"): each marker's description is read right after its title, and reading opens the pop-up when it gets there. Before, only the titles were read, because the page hides the description from screen readers until the marker is clicked.
+
 ## 0.16.6
 
 - **Choose where Spokify keeps its files** (Settings → Storage → **Choose a folder…**): downloaded voices (60 to 330 MB each) and saved audio can live in a folder on another drive instead of the browser profile on the system drive. Spokify puts them in a "Spokify" folder inside the one you pick: voices in `voices`, and saved audio as ordinary audio files in `saved audio`. Voices and saved audio already downloaded move there, without downloading anything again. **Choose another folder…** moves everything to the new folder; **Use the browser's storage again** moves saved audio back. Voices in the folder survive removing Spokify: pick the same folder after reinstalling and nothing downloads again.
