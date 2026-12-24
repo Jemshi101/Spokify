@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.9
+
+- **Course overview pages read their description** (for example a Google Skills course page such as "Engineer AI Agents with Agent Development Kit (ADK)"): when another block of text in the main content is nearly as strong as the one Spokify picked, it reads the part of the page they share. Before, only the "Skill badges" paragraph was read and the course description above it was skipped.
+- Buttons built as custom elements (like "Start challenge" or "Learn more" on Google Skills) are no longer read, the same as ordinary buttons.
+
 ## 0.16.8
 
 - **Lessons are read whole when their later sections show text only on click** (for example the Google Skills lesson "Build Agent Skills with Google"): the video transcript (read after its **Transcript** title, expanding it when reached), short titles like "Course outline", and each marker's pop-up ("Click each marker to reveal content") are read. Before, only the first text section was read, because the rest showed almost no text until clicked.

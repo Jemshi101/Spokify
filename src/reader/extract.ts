@@ -150,6 +150,22 @@ export function findArticleRoot(doc: Document = document): Element {
   if (list) return list;
 
   let root: Element = best;
+  // Other text nearly as strong elsewhere in the main content (a course page's description next to its
+  // badge text): read from the container they share, not only the winner. Never wider than the page's
+  // main/article, and never the whole body.
+  const landmark = best.closest('main,article,[role=main]');
+  const bestRaw = scores.get(best) ?? 0;
+  for (const peer of scores.keys()) {
+    if (best.contains(peer)) continue;
+    // An ancestor counts only for its own text: the winner's parent also gets half of the winner's score.
+    const own = (scores.get(peer) ?? 0) - (peer === best.parentElement ? bestRaw / 2 : 0);
+    if (own < bestRaw * 0.5 || adjusted(peer) < bestScore * 0.5) continue;
+    if (landmark ? !landmark.contains(peer) : false) continue;
+    let shared: Element | null = root;
+    while (shared && !shared.contains(peer)) shared = shared.parentElement;
+    if (!shared || shared === doc.body || shared === doc.documentElement || (landmark && !landmark.contains(shared) && shared !== landmark)) continue;
+    root = shared;
+  }
   for (let level = 0; level < 2; level++) {
     const parent: Element | null = root.parentElement;
     if (!parent || parent === doc.body || parent === doc.documentElement) break;
@@ -584,7 +600,9 @@ function collectParagraphs(root: Element, range?: Range, opts: CollectOptions = 
         // In a collapsed section, text is often marked aria-hidden until it's expanded (Articulate Rise
         // marker pop-ups): read it, as the section is. Icons drawn from a font stay skipped.
         const hiddenTillOpened = !range && el.getAttribute('aria-hidden') === 'true' && insideCollapsed(el) && !el.matches(ICON_ONLY);
-        if (el !== root && ((el.matches(SKIP_SELECTOR) && !(hiddenTillOpened && !el.matches(SKIP_HARD_SELECTOR))) || isUnlikely(el) || hidden)) {
+        // Buttons built as custom elements (<ql-button>Start challenge</ql-button>) are buttons too.
+        const customButton = el.tagName.endsWith('-BUTTON');
+        if (el !== root && ((el.matches(SKIP_SELECTOR) && !(hiddenTillOpened && !el.matches(SKIP_HARD_SELECTOR))) || customButton || isUnlikely(el) || hidden)) {
           return NodeFilter.FILTER_REJECT;
         }
         if (!range && sayCodeExample && isCodeBlock(el)) {

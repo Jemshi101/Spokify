@@ -1,6 +1,6 @@
 {
   "name": "spokify",
-  "version": "0.16.8",
+  "version": "0.16.9",
   "main": "index.js",
   "scripts": {
     "test": "vitest run",

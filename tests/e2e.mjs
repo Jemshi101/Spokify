@@ -203,6 +203,18 @@ document.querySelectorAll('.hs button').forEach((b, k) => b.addEventListener('cl
 }));
 </script></body></html>`;
 
+// A course overview (Google Skills): the description and the badge text sit in nested containers, the badge
+// text scoring a little higher, with buttons built as custom elements.
+const OVERVIEW = `<!doctype html><html><head><meta charset="utf-8"><title>Overview</title></head><body>
+<nav><a href="/">Dashboard</a> <a href="/catalog">Catalog</a></nav>
+<main><div class="wrap"><div class="top"><h1>Agents course</h1><x-button>Start</x-button></div>
+<div class="desc-section"><div class="desc">Complete the <b>Agents course</b> in the agent platform skill badge by completing this course to demonstrate skills in the following: framing real-world agent problems for a team; writing a small tool for the agent to call; preparing a dataset for testing the agent end to end; running the evaluation loop of a small agent until it passes. Explore other content in the agents program.</div>
+<div class="badges"><div class="badges-text-section"><div class="badges-text"><p>Skill badges validate your practical knowledge on specific products through hands-on labs and challenge assessments. Earn a badge by completing a course or jump straight into the challenge lab to get your badge today. Badges prove your proficiency, enhance your professional profile, and ultimately lead to more career opportunities.</p></div></div>
+<div class="challenge"><div>Ready for a challenge?</div><x-button>Start challenge</x-button></div></div></div>
+</div></main>
+<footer><a href="/terms">Terms</a></footer>
+</body></html>`;
+
 const COURSE = `<!doctype html><html><head><title>Lesson</title><style>html,body{margin:0;height:100%;overflow:hidden}#scroller{height:100%;overflow:auto}.gap{height:1600px}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}</style></head><body>
 <header class="bar"><h1>Introduction to agents</h1></header>
 <div id="scroller"><main><div class="lesson">
@@ -279,6 +291,7 @@ const server = http
     if (req.url === '/framed') return res.writeHead(200, { 'content-type': 'text/html' }).end(FRAMED(server.address().port));
     if (req.url === '/framed-lesson') return res.writeHead(200, { 'content-type': 'text/html' }).end(FRAMED_LESSON);
     if (req.url === '/hotspots') return res.writeHead(200, { 'content-type': 'text/html' }).end(HOTSPOTS);
+    if (req.url === '/overview') return res.writeHead(200, { 'content-type': 'text/html' }).end(OVERVIEW);
     if (req.url === '/quiet-sections') return res.writeHead(200, { 'content-type': 'text/html' }).end(QUIET_SECTIONS);
     if (req.url === '/lazy-tabs') return res.writeHead(200, { 'content-type': 'text/html' }).end(LAZY_TABS);
     if (req.url === '/evolve') return res.writeHead(200, { 'content-type': 'text/html' }).end(EVOLVE);
@@ -994,6 +1007,22 @@ try {
       !!atShip && shipOpen, JSON.stringify({ atShip: !!atShip, shipOpen }));
     await waitFor(async () => (await state()).word, 5000);
     await call({ type: 'host', payload: { type: 'stop' } });
+    await sleep(500);
+  }
+
+  // --- a course overview: the description is read along with the badge text, not the buttons
+  {
+    await setSettings({ engine: 'system', voice: 'af_heart', speed: 2 });
+    const oSegs = segsOf();
+    await page.goto(`${base}/overview`);
+    await page.bringToFront();
+    await call({ type: 'extract', mode: 'page', tabId });
+    const os = await Promise.race([oSegs, sleep(30000).then(() => [])]);
+    await waitFor(async () => (await state()).word, 10000); // stopping speech as it starts can wedge Chrome's voices
+    await call({ type: 'host', payload: { type: 'stop' } });
+    const order = ['Agents course', 'Complete the Agents course', 'Skill badges validate', 'Ready for a challenge'].map((w) => os.findIndex((t) => t.startsWith(w)));
+    check('a course overview reads its description as well as its badge text, and no custom-element buttons',
+      order.every((i, k) => i >= 0 && (k === 0 || i > order[k - 1])) && !os.some((t) => /^Start/.test(t)), JSON.stringify(os));
     await sleep(500);
   }
 
