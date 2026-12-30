@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.10
+
+- **Move the floating player** when it covers something on the page: drag it by the grip (⋮⋮) on its left edge. Each site remembers where you put it, and it always stays fully on screen. Double-click the grip to put it back in the bottom-right corner. With the grip focused, arrow keys move it too (Shift for bigger steps, Home or Esc for the corner).
+- When the player sits in the top half of the window, its voice and volume pop-ups and the seek-bar preview open below it instead of off the top of the screen.
+
 ## 0.16.9
 
 - **Course overview pages read their description** (for example a Google Skills course page such as "Engineer AI Agents with Agent Development Kit (ADK)"): when another block of text in the main content is nearly as strong as the one Spokify picked, it reads the part of the page they share. Before, only the "Skill badges" paragraph was read and the course description above it was skipped.

@@ -503,6 +503,34 @@ try {
     const seekAt = seeked && (await waitFor(async () => { const x = await state(); return x.sid === seeked.startAt && x; }, 10000));
     check('clicking the seek bar continues reading from that point',
       !!seeked && Math.abs(seeked.startAt - Math.floor(seeked.total * 0.75)) <= 1 && !!seekAt, JSON.stringify({ bar: !!seekBox, seeked }));
+
+    // Dragging the grip moves the player (remembered for the site); double-clicking puts it back in the corner.
+    const boxOf = async (selector) => {
+      const id = await inPlayer(selector);
+      const b = id && (await cdp.send('DOM.getBoxModel', { nodeId: id }).catch(() => null));
+      return b && { x: b.model.content[0], y: b.model.content[1] };
+    };
+    await ext.evaluate(() => chrome.storage.local.remove('playerPos'));
+    const before = await boxOf('.p');
+    const grip = await boxOf('.grip');
+    if (grip) {
+      await page.mouse.move(grip.x + 5, grip.y + 10);
+      await page.mouse.down();
+      for (let k = 1; k <= 5; k++) await page.mouse.move(grip.x + 5 - 60 * k, grip.y + 10 - 60 * k);
+      await page.mouse.up();
+    }
+    const after = await boxOf('.p');
+    const saved = await waitFor(() => ext.evaluate(() => chrome.storage.local.get('playerPos').then((r) => r.playerPos?.localhost)), 3000);
+    const flipped = await page.evaluate(() => [...document.documentElement.children].some((e) => e.shadowRoot === null && e.classList.contains('down')));
+    if (grip) {
+      const g2 = await boxOf('.grip');
+      await page.mouse.click(g2.x + 5, g2.y + 10, { clickCount: 2 });
+    }
+    const home = await waitFor(async () => { const b = await boxOf('.p'); return b && Math.abs(b.x - before.x) < 2 && Math.abs(b.y - before.y) < 2 && b; }, 3000);
+    const cleared = await waitFor(() => ext.evaluate(() => chrome.storage.local.get('playerPos').then((r) => !r.playerPos?.localhost)), 3000);
+    check('the player can be dragged by its grip, the spot is remembered, and double-click puts it back',
+      !!before && !!after && before.x - after.x > 250 && before.y - after.y > 250 && !!saved && !!home && !!cleared,
+      JSON.stringify({ before, after, saved, home: !!home, cleared: !!cleared, flipped }));
     await call({ type: 'host', payload: { type: 'stop' } });
     await setSettings({ engine, voice: 'af_heart', speed: 2.5 });
   }

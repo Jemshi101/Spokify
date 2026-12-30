@@ -36,8 +36,14 @@ const ICONS = {
   volHigh: '<path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 7.97v8.05A4.5 4.5 0 0 0 16.5 12zM14 3.23v2.06a7 7 0 0 1 0 13.42v2.06A9 9 0 0 0 14 3.23z"/>',
   volLow: '<path d="M5 9v6h4l5 5V4L9 9H5zm13.5 3A4.5 4.5 0 0 0 16 7.97v8.05A4.5 4.5 0 0 0 18.5 12z"/>',
   volMute: '<path d="M16.5 12A4.5 4.5 0 0 0 14 7.97v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.8 8.8 0 0 0 21 12a9 9 0 0 0-7-8.77v2.06A7 7 0 0 1 19 12zM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a9 9 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4 9.91 6.09 12 8.18V4z"/>',
+  grip: '<path d="M9 5.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zm0 6.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zm-1.5 8a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM18 5.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM16.5 13.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm1.5 5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z"/>',
   voice: '<path d="M9 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4zm6.08-7.95c.84 1.18.84 2.71 0 3.89l1.68 1.69c2.02-2.02 2.02-5.07 0-7.27l-1.68 1.69zM18.42 2l-1.63 1.63c2.77 3.02 2.77 7.56 0 10.74L18.42 16c3.9-3.89 3.91-9.95 0-14z"/>',
 };
+/** Where the player was moved to on each site: its distance from the window's right and bottom edges. */
+const POS_KEY = 'playerPos';
+const EDGE = 16;
+type Spot = { right: number; bottom: number };
+
 const svg = (p: string) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">${p}</svg>`;
 
 export class Player {
@@ -84,6 +90,11 @@ export class Player {
         .p { display:flex; flex-direction:column; gap:2px; padding:6px 10px 4px; border-radius:14px; background:#1d1d22; color:#f4f4f6;
              font:12px/1.3 system-ui,-apple-system,sans-serif; box-shadow:0 8px 28px rgba(0,0,0,.28); min-width:280px; max-width:min(380px, calc(100vw - 32px)); box-sizing:border-box }
         .controls { display:flex; align-items:center; gap:2px } .gap { flex:1 }
+        .grip { min-width:18px; width:18px; margin-left:-6px; cursor:grab; opacity:.55; touch-action:none } .grip:hover { opacity:1 }
+        .grip.moving { cursor:grabbing }
+        /* In the top half of the window, pop-ups and the seek preview open below the player. */
+        :host(.down) .menu { bottom:auto; top:calc(100% + 8px) }
+        :host(.down) .tip { bottom:auto; top:calc(100% + 4px) }
         button { all:unset; cursor:pointer; height:32px; min-width:32px; display:grid; place-items:center; border-radius:9px; color:inherit }
         button:hover { background:#34343c } button:focus-visible { outline:2px solid #7aa7ff }
         .toggle { background:#f4f4f6; color:#1d1d22; width:36px; height:36px; border-radius:50% } .toggle:hover { background:#fff }
@@ -129,6 +140,7 @@ export class Player {
       <div class="menu vol" role="dialog" aria-label="Volume" hidden><b>Volume <span></span></b><input type="range" min="0" max="1" step="0.05" aria-label="Volume"></div>
       <div class="p" role="toolbar" aria-label="Read aloud">
         <div class="controls">
+          <button data-a="grip" class="grip" aria-label="Move player" title="Drag to move · double-click to put it back in the corner">${svg(ICONS.grip)}</button>
           <button data-a="prev" aria-label="Previous sentence">${svg(ICONS.prev)}</button>
           <button data-a="toggle" class="toggle">${svg(ICONS.pause)}</button>
           <button data-a="next" aria-label="Next sentence">${svg(ICONS.next)}</button>
@@ -185,7 +197,7 @@ export class Player {
     document.addEventListener('mousedown', (e) => !e.composedPath().includes(host) && this.closeMenu(), true);
     root.addEventListener('click', (e) => {
       const a = (e.target as Element).closest('button')?.dataset.a;
-      if (!a) return;
+      if (!a || a === 'grip') return;
       if (a === 'offer') {
         const fn = this.offerAction;
         this.clearOffer();
@@ -207,6 +219,9 @@ export class Player {
     this.bindSeek();
     document.documentElement.appendChild(host);
     this.host = host;
+    this.bindGrip(root.querySelector<HTMLButtonElement>('.grip')!);
+    window.addEventListener('resize', () => this.place(this.spot));
+    void this.loadSpot();
     this.root = root;
     this.setSpeed(this.speed);
     this.setVolume(this.volume);
@@ -347,10 +362,98 @@ export class Player {
     seek.addEventListener('blur', () => !this.dragging && this.pending == null && (tip.hidden = true));
   }
 
+  // ---------- moving the player ----------
+
+  /** Where the player sits now (distance from the right and bottom edges); null in the default corner. */
+  private spot: Spot | null = null;
+
+  /** Puts the player at `spot`, kept fully inside the window. */
+  private place(spot: Spot | null) {
+    const host = this.host;
+    if (!host) return;
+    const w = host.offsetWidth || 300;
+    const h = host.offsetHeight || 70;
+    const clamp = (v: number, max: number) => Math.min(Math.max(v, 0), Math.max(max, 0));
+    const right = spot ? clamp(spot.right, innerWidth - w) : EDGE;
+    const bottom = spot ? clamp(spot.bottom, innerHeight - h) : EDGE;
+    host.style.right = `${right}px`;
+    host.style.bottom = `${bottom}px`;
+    host.classList.toggle('down', innerHeight - bottom - h < innerHeight / 2 - h / 2);
+    this.spot = spot && { right, bottom };
+  }
+
+  private async loadSpot() {
+    try {
+      const all = ((await chrome.storage.local.get(POS_KEY))[POS_KEY] ?? {}) as Record<string, Spot>;
+      this.place(all[location.hostname] ?? null);
+    } catch {
+      // Storage isn't available (the extension was reloaded): stay in the corner.
+    }
+  }
+
+  private async saveSpot() {
+    try {
+      const all = ((await chrome.storage.local.get(POS_KEY))[POS_KEY] ?? {}) as Record<string, Spot>;
+      if (this.spot) all[location.hostname] = this.spot;
+      else delete all[location.hostname];
+      await chrome.storage.local.set({ [POS_KEY]: all });
+    } catch {
+      // As above: the new place just isn't remembered.
+    }
+  }
+
+  /** Drag the grip to move the player; arrow keys move it too; double-click puts it back in the corner. */
+  private bindGrip(grip: HTMLButtonElement) {
+    let from: { x: number; y: number; spot: Spot } | null = null;
+    grip.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      grip.setPointerCapture(e.pointerId);
+      grip.classList.add('moving');
+      this.closeMenu();
+      const r = this.host!.getBoundingClientRect();
+      from = { x: e.clientX, y: e.clientY, spot: { right: innerWidth - r.right, bottom: innerHeight - r.bottom } };
+    });
+    grip.addEventListener('pointermove', (e) => {
+      if (!from) return;
+      this.place({ right: from.spot.right - (e.clientX - from.x), bottom: from.spot.bottom - (e.clientY - from.y) });
+    });
+    const end = (e: PointerEvent) => {
+      if (!from) return;
+      const moved = Math.abs(e.clientX - from.x) + Math.abs(e.clientY - from.y) > 2;
+      from = null;
+      grip.classList.remove('moving');
+      if (grip.hasPointerCapture(e.pointerId)) grip.releasePointerCapture(e.pointerId);
+      if (moved) void this.saveSpot();
+    };
+    grip.addEventListener('pointerup', end);
+    grip.addEventListener('pointercancel', end);
+    grip.addEventListener('dblclick', () => {
+      this.place(null);
+      void this.saveSpot();
+    });
+    grip.addEventListener('keydown', (e) => {
+      const step = e.shiftKey ? 80 : 20;
+      const d: Record<string, [number, number]> = { ArrowLeft: [step, 0], ArrowRight: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] };
+      if (e.key === 'Home' || e.key === 'Escape') {
+        this.place(null);
+      } else if (e.key in d) {
+        const r = this.host!.getBoundingClientRect();
+        const now = this.spot ?? { right: innerWidth - r.right, bottom: innerHeight - r.bottom };
+        this.place({ right: now.right + d[e.key][0], bottom: now.bottom + d[e.key][1] });
+      } else return;
+      e.preventDefault();
+      e.stopPropagation(); // arrow keys move the player, not the page's reading shortcuts
+      void this.saveSpot();
+    });
+  }
+
   show() {
     if (!this.host) this.build();
     clearTimeout(this.hideTimer);
+    const wasHidden = this.host!.style.display === 'none';
     this.host!.style.display = '';
+    if (wasHidden) this.place(this.spot); // the window may have changed size while it was hidden
   }
 
   hideSoon(ms = 2500) {
