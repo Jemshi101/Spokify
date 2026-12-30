@@ -54,7 +54,8 @@ The store zip is `dist/` without the manifest `key` (the Chrome Web Store reject
 - **Space** pauses/resumes while reading, if turned on in Settings → Reading (off by default, since Space normally scrolls; it is left alone in text fields, buttons and videos)
 - Hover a player or popup button to see its shortcut
 - Floating player: previous / play-pause / next, jump to highlight (when it is off-screen), voice, speed (click to cycle), stop; media keys work too
-- Move the floating player by dragging its grip (⋮⋮ on the left) if it covers something; arrow keys on the grip move it too. Each site remembers where you put it; double-click the grip to put it back in the corner
+- Move the floating player by dragging its grip (⋮⋮ on the left) if it covers something; arrow keys on the grip move it too. Double-click the grip to put it back in the corner
+- Stand the player upright (the flat/upright button next to the grip) to park it as a slim column along a side of the window; the seek bar then runs downwards and the status shows when you hover the player. Each site remembers the player's place and layout
 - PDFs: press Read on a PDF tab, or right-click a PDF link → **Read PDF aloud** (opens the built-in viewer)
 - Google Docs: press Read on a Docs tab; the document opens in Spokify's Docs reader in a new tab (Docs draws on a canvas, so it is read from its export with your Google sign-in)
 - **Save as audio**: popup **Save as audio** or right-click **Save this page as audio** / **Save selection as audio**. A dialog on the page shows the progress, then plays the file and downloads it; every file is kept under Settings → **Saved audio** (play, download, delete). `.m4a` (AAC mono via Mediabunny and the browser's WebCodecs encoder: 64 kbps, or 96 kbps where Windows' encoder needs it; `.webm` Opus where AAC is missing)

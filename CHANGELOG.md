@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.11
+
+- **Stand the player upright**: the new flat/upright button next to the grip turns the floating player into a slim column you can park along a side of the window. The buttons stack, the seek bar runs from top (start) to bottom (end), and the status line shows when you hover the player. The voice and volume pop-ups and the seek preview open on the side facing the page. Click the button again to lay it flat.
+- Each site remembers the player's layout along with where you put it. Double-clicking the grip puts it back in the corner and keeps the layout.
+
 ## 0.16.10
 
 - **Move the floating player** when it covers something on the page: drag it by the grip (⋮⋮) on its left edge. Each site remembers where you put it, and it always stays fully on screen. Double-click the grip to put it back in the bottom-right corner. With the grip focused, arrow keys move it too (Shift for bigger steps, Home or Esc for the corner).

@@ -37,12 +37,15 @@ const ICONS = {
   volLow: '<path d="M5 9v6h4l5 5V4L9 9H5zm13.5 3A4.5 4.5 0 0 0 16 7.97v8.05A4.5 4.5 0 0 0 18.5 12z"/>',
   volMute: '<path d="M16.5 12A4.5 4.5 0 0 0 14 7.97v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51A8.8 8.8 0 0 0 21 12a9 9 0 0 0-7-8.77v2.06A7 7 0 0 1 19 12zM4.27 3 3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06a9 9 0 0 0 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4 9.91 6.09 12 8.18V4z"/>',
   grip: '<path d="M9 5.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zm0 6.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zm-1.5 8a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM18 5.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM16.5 13.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm1.5 5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0z"/>',
+  orient: '<path fill-rule="evenodd" d="M2 13h11v7H2zm2 2v3h7v-3zM16 3h6v17h-6zm2 2v13h2V5z"/>',
   voice: '<path d="M9 13a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-2.67 0-8 1.34-8 4v2h16v-2c0-2.66-5.33-4-8-4zm6.08-7.95c.84 1.18.84 2.71 0 3.89l1.68 1.69c2.02-2.02 2.02-5.07 0-7.27l-1.68 1.69zM18.42 2l-1.63 1.63c2.77 3.02 2.77 7.56 0 10.74L18.42 16c3.9-3.89 3.91-9.95 0-14z"/>',
 };
 /** Where the player was moved to on each site: its distance from the window's right and bottom edges. */
 const POS_KEY = 'playerPos';
 const EDGE = 16;
 type Spot = { right: number; bottom: number };
+/** Saved per site: where the player was moved to (none: the corner), and whether it stands upright. */
+type Saved = { right?: number; bottom?: number; vertical?: boolean };
 
 const svg = (p: string) => `<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">${p}</svg>`;
 
@@ -95,6 +98,24 @@ export class Player {
         /* In the top half of the window, pop-ups and the seek preview open below the player. */
         :host(.down) .menu { bottom:auto; top:calc(100% + 8px) }
         :host(.down) .tip { bottom:auto; top:calc(100% + 4px) }
+        /* Upright: one column of buttons with the seek bar running down; pop-ups open to the side. */
+        :host(.vert) .p { min-width:0; width:44px; padding:6px 4px; align-items:center }
+        :host(.vert) .controls { flex-direction:column }
+        :host(.vert) .gap { display:none }
+        :host(.vert) .grip { margin:-4px 0 0; width:32px; min-width:32px; height:20px }
+        :host(.vert) .row { flex-direction:column; padding:2px 0 }
+        :host(.vert) .status { display:none }
+        :host(.vert) .offer { white-space:normal; text-align:center; font-size:10px; padding:2px }
+        :host(.vert) .seek { flex:0 0 auto; width:20px; height:90px; min-width:0; justify-content:center }
+        :host(.vert) .track { width:3px; height:100% }
+        :host(.vert) .seek:hover .track, :host(.vert) .seek:focus-visible .track, :host(.vert) .seek.drag .track { width:5px; height:100% }
+        :host(.vert) .bar { width:100%; height:0; transition:height .3s }
+        :host(.vert) .knob { left:50% !important; top:0 }
+        :host(.vert) .tip { bottom:auto; top:0; left:auto !important; right:calc(100% + 8px) }
+        :host(.vert.east) .tip { right:auto; left:calc(100% + 8px) !important }
+        :host(.vert) .menu { bottom:0; top:auto; right:calc(100% + 8px) }
+        :host(.vert.east) .menu { right:auto; left:calc(100% + 8px) }
+        :host(.vert.down) .menu { bottom:auto; top:0 }
         button { all:unset; cursor:pointer; height:32px; min-width:32px; display:grid; place-items:center; border-radius:9px; color:inherit }
         button:hover { background:#34343c } button:focus-visible { outline:2px solid #7aa7ff }
         .toggle { background:#f4f4f6; color:#1d1d22; width:36px; height:36px; border-radius:50% } .toggle:hover { background:#fff }
@@ -141,6 +162,7 @@ export class Player {
       <div class="p" role="toolbar" aria-label="Read aloud">
         <div class="controls">
           <button data-a="grip" class="grip" aria-label="Move player" title="Drag to move · double-click to put it back in the corner">${svg(ICONS.grip)}</button>
+          <button data-a="orient" class="orient" aria-label="Stand the player upright" title="Upright / flat">${svg(ICONS.orient)}</button>
           <button data-a="prev" aria-label="Previous sentence">${svg(ICONS.prev)}</button>
           <button data-a="toggle" class="toggle">${svg(ICONS.pause)}</button>
           <button data-a="next" aria-label="Next sentence">${svg(ICONS.next)}</button>
@@ -198,6 +220,11 @@ export class Player {
     root.addEventListener('click', (e) => {
       const a = (e.target as Element).closest('button')?.dataset.a;
       if (!a || a === 'grip') return;
+      if (a === 'orient') {
+        this.setVertical(!this.vertical);
+        void this.saveSpot();
+        return;
+      }
       if (a === 'offer') {
         const fn = this.offerAction;
         this.clearOffer();
@@ -251,9 +278,9 @@ export class Player {
   }
 
   /** The sentence under pointer position `x` on the seek bar. */
-  private indexAt(x: number) {
+  private indexAt(x: number, y = 0) {
     const r = this.el.seek.getBoundingClientRect();
-    const f = Math.min(Math.max((x - r.left) / r.width, 0), 1);
+    const f = Math.min(Math.max(this.vertical ? (y - r.top) / r.height : (x - r.left) / r.width, 0), 1);
     return Math.min(Math.floor(f * this.total), this.total - 1);
   }
 
@@ -264,6 +291,13 @@ export class Player {
     tip.appendChild(document.createElement('b')).textContent = `${i + 1} / ${this.total}`;
     tip.append(this.cb.sentenceText(i)?.replace(/\s+/g, ' ').trim() ?? '');
     tip.hidden = false;
+    if (this.vertical) {
+      // Beside the bar, level with the sentence's place along it (CSS puts it on the side facing the page).
+      const y = ((i + 0.5) / this.total) * seek.clientHeight;
+      tip.style.top = `${Math.max(y - tip.offsetHeight / 2, -40)}px`;
+      return;
+    }
+    tip.style.top = '';
     // Centre it on the sentence's place along the bar, kept inside the player.
     const w = seek.clientWidth;
     const p = this.el.seek.parentElement!.parentElement!.getBoundingClientRect();
@@ -277,8 +311,13 @@ export class Player {
   private paint(i: number | null) {
     const at = i ?? this.index;
     const f = this.total ? (at + 1) / this.total : 0;
-    this.el.bar.style.width = `${f * 100}%`;
-    (this.el.seek.querySelector('.knob') as HTMLElement).style.left = `${f * 100}%`;
+    const knob = this.el.seek.querySelector('.knob') as HTMLElement;
+    const pct = `${f * 100}%`;
+    // Flat: the bar fills to the right; upright: it fills downwards.
+    this.el.bar.style.width = this.vertical ? '' : pct;
+    this.el.bar.style.height = this.vertical ? pct : '';
+    knob.style.left = this.vertical ? '' : pct;
+    knob.style.top = this.vertical ? pct : '';
     if (this.total) {
       this.el.seek.setAttribute('aria-valuenow', String(at + 1));
       this.el.seek.setAttribute('aria-valuetext', `Sentence ${at + 1} of ${this.total}`);
@@ -296,7 +335,7 @@ export class Player {
     const { seek, tip } = this.el;
     seek.addEventListener('pointermove', (e) => {
       if (!this.total) return;
-      const i = this.indexAt(e.clientX);
+      const i = this.indexAt(e.clientX, e.clientY);
       if (this.dragging) {
         this.pending = i;
         this.paint(i);
@@ -311,7 +350,7 @@ export class Player {
       seek.setPointerCapture(e.pointerId);
       this.dragging = true;
       seek.classList.add('drag');
-      this.pending = this.indexAt(e.clientX);
+      this.pending = this.indexAt(e.clientX, e.clientY);
       this.paint(this.pending);
       this.showTip(this.pending);
     });
@@ -334,7 +373,9 @@ export class Player {
       const from = this.pending ?? this.index;
       const page = Math.max(1, Math.round(this.total / 10));
       const step: Record<string, number> = {
-        ArrowLeft: from - 1, ArrowDown: from - 1, ArrowRight: from + 1, ArrowUp: from + 1,
+        // Upright, the bar runs down the page: down is further on.
+        ArrowLeft: from - 1, ArrowRight: from + 1,
+        ArrowDown: this.vertical ? from + 1 : from - 1, ArrowUp: this.vertical ? from - 1 : from + 1,
         PageDown: from - page, PageUp: from + page, Home: 0, End: this.total - 1,
       };
       if (e.key === 'Enter' && this.pending != null) {
@@ -366,6 +407,27 @@ export class Player {
 
   /** Where the player sits now (distance from the right and bottom edges); null in the default corner. */
   private spot: Spot | null = null;
+  /** Standing upright (a column of buttons) instead of flat. */
+  private vertical = false;
+
+  private setVertical(v: boolean) {
+    this.vertical = v;
+    if (!this.host) return;
+    this.host.classList.toggle('vert', v);
+    const btn = this.root!.querySelector<HTMLElement>('.orient')!;
+    btn.setAttribute('aria-label', v ? 'Lay the player flat' : 'Stand the player upright');
+    this.el.tip.hidden = true;
+    this.closeMenu();
+    this.paint(this.pending);
+    this.setStatusTitle();
+    this.place(this.spot); // the new shape must still fit in the window
+  }
+
+  /** Upright there's no room for the status line: it shows as the player's tooltip instead. */
+  private setStatusTitle() {
+    const p = this.root?.querySelector<HTMLElement>('.p');
+    if (p) p.title = this.vertical ? this.el.status.textContent ?? '' : '';
+  }
 
   /** Puts the player at `spot`, kept fully inside the window. */
   private place(spot: Spot | null) {
@@ -379,13 +441,16 @@ export class Player {
     host.style.right = `${right}px`;
     host.style.bottom = `${bottom}px`;
     host.classList.toggle('down', innerHeight - bottom - h < innerHeight / 2 - h / 2);
+    host.classList.toggle('east', innerWidth - right - w / 2 < innerWidth / 2); // in the left half: pop-ups open to the right
     this.spot = spot && { right, bottom };
   }
 
   private async loadSpot() {
     try {
-      const all = ((await chrome.storage.local.get(POS_KEY))[POS_KEY] ?? {}) as Record<string, Spot>;
-      this.place(all[location.hostname] ?? null);
+      const all = ((await chrome.storage.local.get(POS_KEY))[POS_KEY] ?? {}) as Record<string, Saved>;
+      const saved = all[location.hostname];
+      this.spot = saved?.right != null && saved.bottom != null ? { right: saved.right, bottom: saved.bottom } : null;
+      this.setVertical(!!saved?.vertical);
     } catch {
       // Storage isn't available (the extension was reloaded): stay in the corner.
     }
@@ -393,8 +458,9 @@ export class Player {
 
   private async saveSpot() {
     try {
-      const all = ((await chrome.storage.local.get(POS_KEY))[POS_KEY] ?? {}) as Record<string, Spot>;
-      if (this.spot) all[location.hostname] = this.spot;
+      const all = ((await chrome.storage.local.get(POS_KEY))[POS_KEY] ?? {}) as Record<string, Saved>;
+      const saved: Saved = { ...(this.spot ?? {}), ...(this.vertical ? { vertical: true } : {}) };
+      if (Object.keys(saved).length) all[location.hostname] = saved;
       else delete all[location.hostname];
       await chrome.storage.local.set({ [POS_KEY]: all });
     } catch {
@@ -464,6 +530,7 @@ export class Player {
   status(text: string) {
     this.show();
     this.el.status.textContent = text;
+    this.setStatusTitle();
   }
 
   progress(index: number, total: number) {

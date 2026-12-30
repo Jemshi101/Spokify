@@ -528,6 +528,17 @@ try {
     }
     const home = await waitFor(async () => { const b = await boxOf('.p'); return b && Math.abs(b.x - before.x) < 2 && Math.abs(b.y - before.y) < 2 && b; }, 3000);
     const cleared = await waitFor(() => ext.evaluate(() => chrome.storage.local.get('playerPos').then((r) => !r.playerPos?.localhost)), 3000);
+    // The layout button stands the player upright (a column, remembered for the site) and lays it flat again.
+    const flatBox = await boxOf('.p');
+    const orient = await clickInPlayer('button[data-a="orient"]');
+    const upright = orient && (await waitFor(async () => { const id = await inPlayer('.p'); const b = id && (await cdp.send('DOM.getBoxModel', { nodeId: id }).catch(() => null)); return b && b.model.height > b.model.width * 3 && b.model; }, 3000));
+    const savedUpright = await waitFor(() => ext.evaluate(() => chrome.storage.local.get('playerPos').then((r) => r.playerPos?.localhost?.vertical === true)), 3000);
+    await clickInPlayer('button[data-a="orient"]');
+    const flatAgain = await waitFor(async () => { const id = await inPlayer('.p'); const b = id && (await cdp.send('DOM.getBoxModel', { nodeId: id }).catch(() => null)); return b && b.model.width > b.model.height * 2 && b.model; }, 3000);
+    const savedFlat = await waitFor(() => ext.evaluate(() => chrome.storage.local.get('playerPos').then((r) => !r.playerPos?.localhost)), 3000);
+    check('the layout button stands the player upright and lays it flat again, remembered for the site',
+      !!flatBox && !!upright && !!savedUpright && !!flatAgain && !!savedFlat,
+      JSON.stringify({ upright: upright && [upright.width, upright.height], savedUpright: !!savedUpright, flatAgain: flatAgain && [flatAgain.width, flatAgain.height], savedFlat: !!savedFlat }));
     check('the player can be dragged by its grip, the spot is remembered, and double-click puts it back',
       !!before && !!after && before.x - after.x > 250 && before.y - after.y > 250 && !!saved && !!home && !!cleared,
       JSON.stringify({ before, after, saved, home: !!home, cleared: !!cleared, flipped }));
